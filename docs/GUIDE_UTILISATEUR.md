@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.5.0** : le nom et la version.
+- **LIVE RÉGIE v2.5.2** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -184,7 +184,7 @@ D'où viennent les sous-titres :
 
 Le **témoin** sous ces réglages dit, dès que tu choisis la vidéo, si des sous-titres ont été trouvés (✅), s'il n'y en a pas (⚪) ou si YouTube a refusé la demande (❌).
 
-**⚠️ Sous-titres dans une autre langue** : beaucoup de vidéos n'ont que des sous-titres anglais. Le français vient alors d'une **traduction automatique** (YouTube, ou Google Traduction si le module facultatif `deep-translator` est installé). Ces services la refusent parfois pendant un moment : le témoin passe en orange, les sous-titres s'affichent dans la langue d'origine, et la régie **réessaie toute seule toutes les 5 minutes**. Une fois la traduction obtenue, elle est **gardée en mémoire** pour les prochains lives. Le bouton **🔄 Recharger** relance la recherche tout de suite (utile aussi après avoir posé un fichier `.srt`).
+**⚠️ Sous-titres dans une autre langue** : beaucoup de vidéos n'ont que des sous-titres anglais. Le français vient alors d'une **traduction automatique** (par YouTube, sinon par Google Traduction, sans rien installer de plus). Ces services la refusent parfois pendant un moment : le témoin passe en orange, les sous-titres s'affichent dans la langue d'origine, et la régie **réessaie toute seule toutes les 5 minutes**. Une fois la traduction obtenue, elle est **gardée en mémoire** pour les prochains lives. Le bouton **🔄 Recharger** relance la recherche tout de suite (utile aussi après avoir posé un fichier `.srt`).
 
 Pour être sûr d'avoir du français pendant le live, lance la vidéo dans la régie **quelques heures avant** : si la traduction est refusée sur le moment, elle a le temps d'arriver et d'être gardée.
 

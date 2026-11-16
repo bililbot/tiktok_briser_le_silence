@@ -11,6 +11,13 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.5.2] — 2026-11-16
+
+### Corrections
+- **Traduction des sous-titres YouTube refusée.** YouTube bloquait sa traduction et le module `deep-translator` recevait « trop de demandes » dès la première : les vidéos en anglais restaient en anglais.
+  - La traduction passe maintenant par une **autre adresse de Google Traduction**, qui fonctionne sans rien installer (`deep-translator` reste un repli facultatif).
+  - Chaque sous-titre garde sa propre traduction, donc son minutage ; si Google regroupe des lignes, le paquet est redécoupé et retraduit.
+
 ## [2.5.1] — 2026-11-06
 
 ### Corrections

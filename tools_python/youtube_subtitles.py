@@ -11,8 +11,9 @@ ou {"success": false, "error": "..."}.
 
 Ordre de recherche : sous-titres manuels dans une langue préférée, puis automatiques
 dans une langue préférée, puis traduction automatique YouTube, puis n'importe quelle langue.
-Si le résultat n'est pas dans la langue voulue, essai de Google Traduction (module deep-translator,
-facultatif) ; sinon le JSON contient un champ "warning" et la régie réessaie plus tard.
+Si le résultat n'est pas dans la langue voulue, essai de Google Traduction (adresse publique
+translate.googleapis.com, puis module deep-translator s'il est installé) ; sinon le JSON contient
+un champ "warning" et la régie réessaie plus tard.
 Un résultat dans la bonne langue est gardé dans cache_sous_titres/<id>_<langue>.json.
 Dépendances : pip install youtube-transcript-api (et deep-translator, facultatif)
 """
@@ -190,15 +191,79 @@ def lang_matches(code, prefs):
     return any(base == p.lower().split("-")[0] for p in prefs)
 
 
+GTX_URL = "https://translate.googleapis.com/translate_a/single"
+
+
+def gtx_translate(text, target):
+    """Traduit un texte (lignes séparées par \\n) par l'adresse publique de Google Traduction.
+    Lève une exception si Google refuse."""
+    import urllib.parse
+    import urllib.request
+    query = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": target, "dt": "t"})
+    body = urllib.parse.urlencode({"q": text}).encode("utf-8")
+    req = urllib.request.Request(f"{GTX_URL}?{query}", data=body, headers={
+        "User-Agent": "Mozilla/5.0",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+    })
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0])
+
+
+def gtx_translate_lines(lines, target, depth=0):
+    """Traduit une liste de lignes en gardant une traduction par ligne. Si Google fusionne ou coupe
+    des lignes, le paquet est coupé en deux et retraduit (au plus 4 niveaux). None en cas d'échec."""
+    res = gtx_translate("\n".join(lines), target).split("\n")
+    if len(res) == len(lines):
+        return [l.strip() for l in res]
+    if len(lines) == 1:
+        return [" ".join(r.strip() for r in res)]
+    if depth >= 4:
+        return None
+    mid = len(lines) // 2
+    left = gtx_translate_lines(lines[:mid], target, depth + 1)
+    if left is None:
+        return None
+    time.sleep(0.2)
+    right = gtx_translate_lines(lines[mid:], target, depth + 1)
+    return None if right is None else left + right
+
+
 def google_translate_cues(cues, target):
-    """Traduit les lignes par paquets de ~4 500 caractères (module deep-translator, facultatif).
-    Renvoie None si le module manque, si Google refuse ou si le découpage en lignes n'est pas conservé."""
+    """Traduit les lignes par Google Traduction : d'abord l'adresse publique (sans module),
+    puis le module deep-translator s'il est installé. None si Google refuse partout."""
+    texts = [c[2].replace("\n", " ") for c in cues]
+    try:
+        out_texts, chunk, size = [], [], 0
+        for t in texts:
+            if chunk and size + len(t) + 1 > 3000:
+                part = gtx_translate_lines(chunk, target)
+                if part is None:
+                    raise ValueError("découpage")
+                out_texts.extend(part)
+                chunk, size = [], 0
+                time.sleep(0.3)
+            chunk.append(t)
+            size += len(t) + 1
+        if chunk:
+            part = gtx_translate_lines(chunk, target)
+            if part is None:
+                raise ValueError("découpage")
+            out_texts.extend(part)
+        if len(out_texts) == len(cues):
+            return [[c[0], c[1], t] for c, t in zip(cues, out_texts)]
+    except Exception:
+        pass
+    return deep_translate_cues(texts, cues, target)
+
+
+def deep_translate_cues(texts, cues, target):
+    """Repli : module deep-translator (facultatif), paquets de ~4 500 caractères."""
     try:
         from deep_translator import GoogleTranslator
     except ImportError:
         return None
     translator = GoogleTranslator(source="auto", target=target)
-    texts = [c[2].replace("\n", " ") for c in cues]
     out_texts, chunk = [], []
 
     def flush():

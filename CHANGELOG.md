@@ -11,6 +11,12 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.6.1] — 2026-12-04
+
+### Améliorations
+- **Barres de son boostées** : elles montent nettement plus haut (boost de 180 % par défaut), tout en gardant la différence entre les passages calmes et les temps forts.
+- Nouveau réglage **📊 Barres de son, boost** (100 à 400 %) dans l'encart « Musique détectée sur le PC », appliqué en direct sur les scènes.
+
 ## [2.6.0] — 2026-12-04
 
 ### Nouveautés

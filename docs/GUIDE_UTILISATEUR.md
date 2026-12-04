@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.6.0** : le nom et la version.
+- **LIVE RÉGIE v2.6.1** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -100,7 +100,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 - **Les boutons de branches** (💜 VSS & Inceste, ✊ Politique, 🎸 Musique, ☕ Chill…) changent le thème du live. Les 3 premiers ont les raccourcis **F9, F10, F11**.
 - **Les boutons rapides** (violets ou colorés quand c'est affiché) :
   - **[!] Urg.**, **[TW]**, **[VID]** : afficher / masquer les numéros d'urgence, l'avertissement de sujet sensible et la vidéo ;
-  - **Lecteur** : afficher / masquer le lecteur musique des scènes (pochette, titre, artiste, barres de son). Le titre change moins d'une demi-seconde après le morceau, et les barres suivent le son qui sort du PC : basses à gauche, aigus à droite ;
+  - **Lecteur** : afficher / masquer le lecteur musique des scènes (pochette, titre, artiste, barres de son). Le titre change moins d'une demi-seconde après le morceau, et les barres suivent le son qui sort du PC : basses à gauche, aigus à droite. Pour qu'elles montent plus ou moins haut, règle **📊 Barres de son, boost** dans l'encart « Musique détectée sur le PC » (180 % par défaut) ;
   - **Barre** : afficher / masquer la petite barre d'infos tout en bas des scènes ;
   - **🎵 Jukebox** : ouvre la fenêtre musique séparée.
 

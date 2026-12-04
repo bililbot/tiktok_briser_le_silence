@@ -1513,7 +1513,7 @@
         const smoothedBars = new Array(28).fill(0.12);
 
         // 2.6.0 : vraies barres de son (/audio, ~30 fois par seconde) et changement de morceau immédiat
-        let realBands = null, realBandsActive = false, realBandsAt = 0;
+        let realBands = null, realBandsActive = false, realBandsAt = 0, realBoost = 1.8;
         let lastTrackKey = null, audioPolling = false;
         async function pollAudio() {
             if (audioPolling) return;
@@ -1527,6 +1527,7 @@
                         realBandsActive = !!a.active;
                         realBandsAt = performance.now();
                     }
+                    if (a.boost) realBoost = Math.max(1, a.boost / 100);
                     currentAudioPeak = a.peak || 0.0;
                     if (lastTrackKey !== null && a.track !== lastTrackKey) syncWithRustBackend();
                     lastTrackKey = a.track;
@@ -1554,7 +1555,8 @@
                 let target = 0.12;
                 if (realFresh && realBandsActive) {
                     // Son du PC analysé par la régie : chaque barre suit sa bande de fréquences
-                    target = Math.min(1.0, 0.06 + realBands[i] * 0.94);
+                    // Boost réglable dans la régie : courbe qui relève les niveaux moyens sans tout coller en haut
+                    target = Math.min(1.0, 0.06 + Math.pow(realBands[i], 1 / realBoost) * 0.94);
                     smoothedBars[i] = target > smoothedBars[i] ? target : smoothedBars[i] * 0.6 + target * 0.4;
                     const bh = Math.max(3, smoothedBars[i] * (specCanvas.height - 2));
                     specCtx.fillStyle = smoothedBars[i] > 0.65 ? accentCol : branchCol;

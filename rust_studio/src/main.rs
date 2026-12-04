@@ -633,6 +633,9 @@ pub struct FullLiveState {
     pub music_hud_visible: bool,
     #[serde(default = "default_true")]
     pub footer_visible: bool,
+    /// Boost des barres de son des scènes en % (100 = mesure brute ; plus haut = barres qui montent plus haut)
+    #[serde(default = "default_spectrum_boost")]
+    pub spectrum_boost_pct: u32,
     // Sous-titres des vidéos : "video" (vidéo seule) | "video_subs" (vidéo + sous-titres) | "audio_subs" (son + sous-titres, image cachée)
     #[serde(default = "default_video_display_mode")]
     pub video_display_mode: String,
@@ -1065,6 +1068,7 @@ fn push_thanks(st: &mut FullLiveState, kind: &str, author: String, gift: String,
 }
 fn default_22() -> u32 { 22 }
 fn default_100() -> u32 { 100 }
+fn default_spectrum_boost() -> u32 { 180 }
 fn default_video_display_mode() -> String { "video".to_string() }
 fn default_subtitles_lang() -> String { "fr".to_string() }
 
@@ -1425,6 +1429,7 @@ impl Default for FullLiveState {
             video_yt_mute: false,
             music_hud_visible: true,
             footer_visible: true,
+            spectrum_boost_pct: default_spectrum_boost(),
             video_display_mode: default_video_display_mode(),
             subtitles_lang: default_subtitles_lang(),
             subtitles_scale_pct: 100,
@@ -3779,6 +3784,21 @@ impl TelecommandeApp {
                             }
                             if ui.small_button("⏭️").clicked() {
                                 trigger_media_next();
+                            }
+                        });
+
+                        // Boost des barres de son des scènes (appliqué en direct, ~30 fois par seconde)
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("📊 Barres de son, boost :").size(11.0));
+                            let mut st = self.state.lock().unwrap();
+                            let mut boost = st.spectrum_boost_pct;
+                            let resp = ui.add(egui::Slider::new(&mut boost, 100..=400).suffix(" %"))
+                                .on_hover_text("Plus haut = les barres qui dansent montent plus haut. 100 % = mesure brute.");
+                            if resp.changed() {
+                                st.spectrum_boost_pct = boost;
+                            }
+                            if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
+                                save_state_json(&st);
                             }
                         });
                     });
@@ -6351,9 +6371,13 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
         if url.starts_with("/audio") {
             // Barres de son + morceau en cours, lus ~30 fois par seconde par les scènes (réponse de ~400 octets)
             let spec = audio_spectrum::spectrum_snapshot();
-            let (peak, track) = {
+            let (peak, track, boost) = {
                 let st = state.lock().unwrap();
-                (st.audio_peak, format!("{}\u{1f}{}\u{1f}{}\u{1f}{}", st.spotify.title, st.spotify.artist, st.spotify.playing, st.spotify.connected))
+                (
+                    st.audio_peak,
+                    format!("{}\u{1f}{}\u{1f}{}\u{1f}{}", st.spotify.title, st.spotify.artist, st.spotify.playing, st.spotify.connected),
+                    st.spectrum_boost_pct,
+                )
             };
             let bands: Vec<f32> = spec.bands.iter().map(|v| (v * 1000.0).round() / 1000.0).collect();
             let json_bytes = serde_json::to_vec(&serde_json::json!({
@@ -6361,6 +6385,7 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                 "bands": bands,
                 "active": spec.active,
                 "track": track,
+                "boost": boost,
             }))
             .unwrap_or_default();
             let ct = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]).unwrap();

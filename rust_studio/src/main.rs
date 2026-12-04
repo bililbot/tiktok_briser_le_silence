@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio_spectrum;
 mod win_audio_media;
 
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Rounding, Stroke};
@@ -6347,6 +6348,25 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             let _ = req.respond(Response::from_data(json_bytes).with_header(ct).with_header(cors).with_header(no_cache).with_header(conn_close));
             return;
         }
+        if url.starts_with("/audio") {
+            // Barres de son + morceau en cours, lus ~30 fois par seconde par les scènes (réponse de ~400 octets)
+            let spec = audio_spectrum::spectrum_snapshot();
+            let (peak, track) = {
+                let st = state.lock().unwrap();
+                (st.audio_peak, format!("{}\u{1f}{}\u{1f}{}\u{1f}{}", st.spotify.title, st.spotify.artist, st.spotify.playing, st.spotify.connected))
+            };
+            let bands: Vec<f32> = spec.bands.iter().map(|v| (v * 1000.0).round() / 1000.0).collect();
+            let json_bytes = serde_json::to_vec(&serde_json::json!({
+                "peak": (peak * 1000.0).round() / 1000.0,
+                "bands": bands,
+                "active": spec.active,
+                "track": track,
+            }))
+            .unwrap_or_default();
+            let ct = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]).unwrap();
+            let _ = req.respond(Response::from_data(json_bytes).with_header(ct).with_header(cors).with_header(no_cache).with_header(conn_close));
+            return;
+        }
         if url.starts_with("/subs.js") {
             let js = resolve_app_file("stage_subtitles.js").unwrap_or_default();
             let ct = Header::from_bytes(&b"Content-Type"[..], &b"application/javascript; charset=utf-8"[..]).unwrap();
@@ -6794,9 +6814,11 @@ fn main() -> eframe::Result<()> {
                     save_state_json(&st);
                 }
             }
-            thread::sleep(Duration::from_millis(600));
+            // 200 ms : un changement de morceau arrive sur la scène en moins d'une demi-seconde
+            thread::sleep(Duration::from_millis(200));
         }
     });
+    audio_spectrum::spawn_spectrum_thread();
 
     let audio_atomic_clone = Arc::clone(&audio_peak_atomic);
     // Raccourcis globaux : scrutés toutes les 30 ms hors de l'interface (marchent régie réduite),

@@ -1512,6 +1512,32 @@
         const specCtx = specCanvas.getContext("2d");
         const smoothedBars = new Array(28).fill(0.12);
 
+        // 2.6.0 : vraies barres de son (/audio, ~30 fois par seconde) et changement de morceau immédiat
+        let realBands = null, realBandsActive = false, realBandsAt = 0;
+        let lastTrackKey = null, audioPolling = false;
+        async function pollAudio() {
+            if (audioPolling) return;
+            audioPolling = true;
+            try {
+                const res = await fetch("http://127.0.0.1:8765/audio?t=" + Date.now(), { cache: "no-store" });
+                if (res.ok) {
+                    const a = await res.json();
+                    if (Array.isArray(a.bands)) {
+                        realBands = a.bands;
+                        realBandsActive = !!a.active;
+                        realBandsAt = performance.now();
+                    }
+                    currentAudioPeak = a.peak || 0.0;
+                    if (lastTrackKey !== null && a.track !== lastTrackKey) syncWithRustBackend();
+                    lastTrackKey = a.track;
+                }
+            } catch (e) {
+            } finally {
+                audioPolling = false;
+            }
+        }
+        setInterval(pollAudio, 33);
+
         function animateSpectrum() {
             requestAnimationFrame(animateSpectrum);
             specCtx.clearRect(0, 0, specCanvas.width, specCanvas.height);
@@ -1523,8 +1549,18 @@
             const branchCol = getComputedStyle(document.documentElement).getPropertyValue('--branch-col').trim() || '#d97706';
             const accentCol = getComputedStyle(document.documentElement).getPropertyValue('--accent-col').trim() || '#cbd5e1';
 
+            const realFresh = realBands && realBands.length === barCount && performance.now() - realBandsAt < 600;
             for (let i = 0; i < barCount; i++) {
                 let target = 0.12;
+                if (realFresh && realBandsActive) {
+                    // Son du PC analysé par la régie : chaque barre suit sa bande de fréquences
+                    target = Math.min(1.0, 0.06 + realBands[i] * 0.94);
+                    smoothedBars[i] = target > smoothedBars[i] ? target : smoothedBars[i] * 0.6 + target * 0.4;
+                    const bh = Math.max(3, smoothedBars[i] * (specCanvas.height - 2));
+                    specCtx.fillStyle = smoothedBars[i] > 0.65 ? accentCol : branchCol;
+                    specCtx.fillRect(i * (barW + spacing) + 1, specCanvas.height - bh, barW, bh);
+                    continue;
+                }
                 if (currentAudioPeak > 0.015) {
                     const wave = Math.abs(Math.sin(t + i * 0.55)) * 0.65 + Math.abs(Math.cos(t * 1.35 - i * 0.35)) * 0.35;
                     target = Math.min(1.0, Math.max(0.12, currentAudioPeak * 1.4 * wave));

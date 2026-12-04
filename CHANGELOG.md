@@ -11,6 +11,14 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.6.0] — 2026-12-04
+
+### Nouveautés
+- **Vraies barres de son dans le lecteur musique des scènes.** La régie écoute le son qui sort du PC (Spotify, YouTube…) et le découpe en 28 bandes, des basses à gauche aux aigus à droite. Les barres suivent maintenant réellement la musique, environ 30 fois par seconde, au lieu d'une vague décorative qui grandissait avec le volume.
+  - **Gain automatique** : les barres restent vivantes même quand le volume est bas.
+  - Quand rien ne sort du PC (voix au micro seulement), l'ancienne animation reprend.
+- **Titre et artiste plus réactifs.** Le morceau en cours est vérifié toutes les 200 ms (au lieu de 600 ms) et la scène le met à jour dès qu'il change, en moins d'une demi-seconde.
+
 ## [2.5.2] — 2026-11-16
 
 ### Corrections

@@ -79,6 +79,7 @@ graph TD
 | `GET /assets/...` | Images (PNG, WEBP, GIF, sinon `image/jpeg`) |
 | `GET /video_stream` | Vidéo locale active, par blocs `206 Partial Content` |
 | `GET /jingle_stream` | Fichier audio du jingle en cours |
+| `GET /audio` | Barres de son et morceau en cours (2.6.0) : `{peak, bands: [28 valeurs 0–1], active, track}` ; `track` change dès que le titre, l'artiste ou la lecture change, et la scène relit alors `/state` aussitôt |
 | `GET /subs_data` | Sous-titres de la vidéo en cours `{id, cues: [[début_s, fin_s, texte], …]}` (hors de `/state`, lu 4 fois par seconde) |
 | `GET /subs.js` | Script commun des sous-titres (`stage_subtitles.js`) chargé par les deux scènes |
 | `POST /layout_save` | Mise en page d'une scène `{format, layout}` (format `9_16` ou `16_9`) (64 Ko max), stockée dans `stage_layouts` |
@@ -155,6 +156,18 @@ Implémentée dans `rust_studio/src/win_audio_media.rs` via `IAudioMeterInformat
 * **Calcul de crête** :
   $$\text{Peak} = \max\left(\text{Peak}_{\text{Render}}, \, \min(1.4 \times \text{Peak}_{\text{Capture}},\, 1)\right)$$
 * **Cadence** : thread dédié, mesure toutes les 25 ms, `audio_peak` publié dans l'état partagé toutes les 50 ms. L'interface n'est jamais bloquée.
+
+### Spectre réel des barres de son (2.6.0)
+
+Implémenté dans `rust_studio/src/audio_spectrum.rs` (lancé par `audio_spectrum::spawn_spectrum_thread()` dans `main()`) :
+
+* **Capture** : `IAudioClient` en mode partagé avec `AUDCLNT_STREAMFLAGS_LOOPBACK` sur la sortie par défaut (`eRender`), tampon de 20 ms. Formats acceptés : flottant 32 bits, entier 16 ou 32 bits (`WAVEFORMATEX` ou `WAVEFORMATEXTENSIBLE`). Canaux mélangés en mono.
+* **Reconnexion** : l'identifiant de la sortie par défaut est comparé toutes les 2 s ; s'il change (casque branché…) ou si la capture échoue, la session est recréée 1,5 s plus tard.
+* **Analyse** : FFT radix-2 de 2048 points (fenêtre de Hann) toutes les ~30 ms, 28 bandes logarithmiques de 40 Hz à 16 kHz, relèvement progressif des aigus, échelle en dB sur 54 dB.
+* **Gain automatique** : la référence suit la bande la plus forte récente (montée immédiate, descente d'environ 2 dB/s, bornée entre −52 et −8 dB), pour des barres vivantes même à faible volume.
+* **Lissage** : montée immédiate, descente progressive (×0,82 par calcul) ; sans son depuis 250 ms, les barres retombent (×0,80).
+* **Diffusion** : route `GET /audio` (voir section 2). Les scènes l'interrogent toutes les 33 ms ; quand `active` est faux (rien ne sort du PC, voix au micro seulement) ou que la route ne répond pas, elles reviennent à l'ancienne animation pilotée par `audio_peak`.
+* **Test manuel** : `cargo test --release --bin Telecommande_Live_Rust -- --ignored capture_reelle --nocapture` capture 3 s de la vraie sortie audio et affiche le maximum par bande.
 
 ---
 

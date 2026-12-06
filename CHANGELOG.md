@@ -11,6 +11,14 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.7.1] — 2026-12-06
+
+### Améliorations
+- **Tous les boutons sont accessibles sans agrandir la fenêtre.** Quand la régie est étroite, les rangées de boutons et de réglages passent à la ligne au lieu de déborder hors du cadre ou par-dessus les titres.
+  - Les onglets se rangent sur 2 lignes de 3.
+  - Les boutons rapides se rangent sur 2 lignes de 3, et les branches 2 par ligne.
+- Bouton de l'annonce raccourci : « 👁️ AFFICHÉE (clic : masquer) » / « 👁️ AFFICHER SUR LE LIVE ».
+
 ## [2.7.0] — 2026-12-06
 
 ### Nouveautés

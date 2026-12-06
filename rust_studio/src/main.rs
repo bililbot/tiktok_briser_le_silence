@@ -708,6 +708,12 @@ fn default_tiktok_helper() -> String { "@second_compte".to_string() }
 
 fn default_true() -> bool { true }
 
+/// Ajoute des widgets à la suite dans la rangée en cours (qui passe à la ligne si la fenêtre est étroite).
+/// Remplace les anciens blocs « collés à droite » qui débordaient sur les titres en fenêtre étroite.
+fn inline<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    add(ui)
+}
+
 /// Réglages d'affichage de l'encart des numéros d'urgence : taille du texte, colonnes,
 /// retour à la ligne et emplacement de départ en 16:9. Renvoie true si un réglage a changé.
 fn emergency_layout_controls(ui: &mut egui::Ui, st: &mut FullLiveState) -> bool {
@@ -2107,14 +2113,14 @@ impl TelecommandeApp {
                     let mut to_delete: Option<usize> = None;
 
                     if let Ok(mut st) = self.state.lock() {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Titre du bandeau d'urgence :").strong().color(Color32::WHITE));
                             if ui.text_edit_singleline(&mut st.emergency_title).changed() {
                                 changed = true;
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Style d'affichage sur le Live :").strong().color(Color32::WHITE));
                             if ui
                                 .radio_value(
@@ -2154,7 +2160,7 @@ impl TelecommandeApp {
                                         .rounding(Rounding::same(6.0))
                                         .inner_margin(egui::Margin::same(8.0))
                                         .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
+                                            ui.horizontal_wrapped(|ui| {
                                                 if ui.checkbox(&mut item.enabled, "").on_hover_text("Afficher sur le Live").changed() {
                                                     changed = true;
                                                 }
@@ -2194,7 +2200,7 @@ impl TelecommandeApp {
                             .rounding(Rounding::same(6.0))
                             .inner_margin(egui::Margin::same(8.0))
                             .show(ui, |ui| {
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new("➕ Nouveau N° :").strong().color(Color32::from_rgb(134, 239, 172)));
                                     ui.add(
                                         egui::TextEdit::singleline(&mut self.new_emerg_number)
@@ -2223,7 +2229,7 @@ impl TelecommandeApp {
                             });
 
                         ui.add_space(10.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.button("🔄 Remettre les numéros officiels par défaut").clicked() {
                                 st.emergency_numbers = default_emergency_numbers();
                                 changed = true;
@@ -2330,7 +2336,7 @@ impl TelecommandeApp {
                                     changed = true;
                                 }
 
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label("Mots bannis (séparés par virgules) :");
                                     if ui
                                         .add(egui::TextEdit::singleline(&mut st.bot_config.blacklist_words).desired_width(320.0))
@@ -2355,7 +2361,7 @@ impl TelecommandeApp {
                                         .rounding(Rounding::same(6.0))
                                         .inner_margin(egui::Margin::same(8.0))
                                         .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
+                                            ui.horizontal_wrapped(|ui| {
                                                 if ui.checkbox(&mut trig.enabled, "").changed() {
                                                     changed = true;
                                                 }
@@ -2416,7 +2422,7 @@ impl TelecommandeApp {
                             .rounding(Rounding::same(6.0))
                             .inner_margin(egui::Margin::same(8.0))
                             .show(ui, |ui| {
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new("➕ Nouvelle règle :").strong().color(Color32::from_rgb(147, 197, 253)));
                                     ui.add(
                                         egui::TextEdit::singleline(&mut self.new_trigger_kw)
@@ -2458,7 +2464,7 @@ impl TelecommandeApp {
                             });
 
                         ui.add_space(8.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.button("🔄 Rétablir les règles par défaut").clicked() {
                                 st.bot_config = BotConfig::default();
                                 changed = true;
@@ -2505,7 +2511,7 @@ impl TelecommandeApp {
             self.toggle_shield();
         }
         if active {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Message :").size(10.5).color(Color32::from_rgb(252, 165, 165)));
                 let edit = egui::TextEdit::singleline(&mut text)
                     .hint_text("⏸️ PAUSE MODÉRATION — Débat en cours de régulation")
@@ -2534,7 +2540,7 @@ impl TelecommandeApp {
         };
 
         // Ligne 1: Titre compact + Switch Scène 9:16/16:9 + Bouton Mode Mini
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(concat!("🎛️ LIVE RÉGIE v", env!("CARGO_PKG_VERSION")))
                     .strong()
@@ -2568,7 +2574,7 @@ impl TelecommandeApp {
                 }
             }
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            inline(ui, |ui| {
                 // Bouton Mode Mini
                 if ui
                     .add(
@@ -2632,11 +2638,14 @@ impl TelecommandeApp {
         // Ligne 2: Sélecteur unique des branches, généré depuis branches.json (4 boutons par ligne)
         let branches = self.state.lock().map(|st| st.branches.clone()).unwrap_or_default();
         let mut clicked_branch: Option<String> = None;
-        for (row_index, row) in branches.chunks(4).enumerate() {
-            ui.horizontal(|ui| {
-                let btn_w = ((ui.available_width() - ui.spacing().item_spacing.x * 3.0) / 4.0).floor();
+        // 4 branches par ligne si la place suffit, sinon 2
+        let per_row: usize = if (ui.available_width() - ui.spacing().item_spacing.x * 3.0) / 4.0 >= 120.0 { 4 } else { 2 };
+        for (row_index, row) in branches.chunks(per_row).enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                let n = per_row as f32;
+                let btn_w = ((ui.available_width() - ui.spacing().item_spacing.x * (n - 1.0)) / n).floor();
                 for (i, b) in row.iter().enumerate() {
-                    let index = row_index * 4 + i;
+                    let index = row_index * per_row + i;
                     let active = b.id == current_branch;
                     let col = hex_color(&b.color);
                     let fill = if active { col } else { col.gamma_multiply(0.28) };
@@ -2660,9 +2669,11 @@ impl TelecommandeApp {
         ui.add_space(3.0);
 
         // Ligne 3: Toggles d'Actions Rapides (Urgences, TW, Vidéo, Lecteur musique, Barre du bas, Musique Box)
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let total_w = ui.available_width();
-            let btn_w = ((total_w - ui.spacing().item_spacing.x * 5.0) / 6.0).floor();
+            // 6 boutons sur une ligne si la place suffit, sinon 2 lignes de 3
+            let per_row = if (total_w - ui.spacing().item_spacing.x * 5.0) / 6.0 >= 90.0 { 6.0 } else { 3.0 };
+            let btn_w = ((total_w - ui.spacing().item_spacing.x * (per_row - 1.0)) / per_row).floor();
 
             // 🚨 Urgences
             let (emerg_txt, emerg_bg) = if emerg_vis {
@@ -2798,8 +2809,10 @@ impl TelecommandeApp {
             (TelecommandeTab::Reglages, "⚙️ Réglages", Color32::from_rgb(107, 114, 128)),
         ];
         let gap = ui.spacing().item_spacing.x;
-        let tab_w = ((ui.available_width() - gap * (tabs.len() as f32 - 1.0)) / tabs.len() as f32).floor();
-        ui.horizontal(|ui| {
+        // 6 onglets sur une ligne si la fenêtre est large, sinon 2 lignes de 3
+        let per_row = if (ui.available_width() - gap * 5.0) / 6.0 >= 110.0 { 6.0 } else { 3.0 };
+        let tab_w = ((ui.available_width() - gap * (per_row - 1.0)) / per_row).floor();
+        ui.horizontal_wrapped(|ui| {
             for (tab, label, active_col) in tabs {
                 let is_sel = self.active_tab == tab;
                 let bg = if is_sel { active_col } else { Color32::from_rgb(28, 30, 38) };
@@ -2828,9 +2841,9 @@ impl TelecommandeApp {
         };
 
         // Header Mini Mode
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("🎛️ MINI-RÉGIE").strong().size(13.0).color(Color32::WHITE));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            inline(ui, |ui| {
                 if ui
                     .add(
                         egui::Button::new(
@@ -2855,7 +2868,7 @@ impl TelecommandeApp {
         let branches = self.state.lock().map(|st| st.branches.clone()).unwrap_or_default();
         let mut clicked_branch: Option<String> = None;
         for row in branches.chunks(3) {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let btn_w = (ui.available_width() - 8.0) / 3.0;
                 for b in row {
                     let col = hex_color(&b.color);
@@ -2876,7 +2889,7 @@ impl TelecommandeApp {
         ui.add_space(4.0);
 
         // 3 Toggles
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let btn_w = (ui.available_width() - 8.0) / 3.0;
             let emerg_btn = egui::Button::new(RichText::new(if emerg_vis { "🚨 URG. ON" } else { "[!] Urg. OFF" }).strong().size(10.5).color(Color32::WHITE))
                 .fill(if emerg_vis { Color32::from_rgb(220, 38, 38) } else { Color32::from_rgb(38, 42, 54) });
@@ -2911,13 +2924,13 @@ impl TelecommandeApp {
         ui.add_space(4.0);
 
         // Sujet en direct
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("📢").size(11.0));
             ui.add(egui::Label::new(RichText::new(if custom_topic.is_empty() { "Sujet non défini" } else { &custom_topic }).size(11.0).color(Color32::from_rgb(203, 213, 225))).truncate());
         });
 
         // Musique Spotify en direct
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let icon = if track.playing { "▶️" } else { "⏸️" };
             ui.add(egui::Label::new(RichText::new(format!("{} {}", icon, if track.title.is_empty() { "Spotify inactif" } else { &track.title })).size(11.0).color(Color32::from_rgb(147, 197, 253))).truncate());
             if track.connected {
@@ -2927,7 +2940,7 @@ impl TelecommandeApp {
 
         // Niveau Sonore PC (VU-Mètre compact)
         let peak = f32::from_bits(self.audio_peak_atomic.load(std::sync::atomic::Ordering::Relaxed));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("🔊").size(10.5));
             let meter_color = if peak > 0.85 {
                 Color32::from_rgb(239, 68, 68)
@@ -2943,7 +2956,7 @@ impl TelecommandeApp {
         // Message épinglé en direct
         if pinned_vis {
             ui.add_space(2.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add(egui::Label::new(RichText::new(format!("📌 {}: {}", pinned_author, pinned_txt)).size(10.5).color(Color32::from_rgb(250, 204, 21))).truncate());
                 if ui.small_button("❌").clicked() {
                     if let Ok(mut st) = self.state.lock() {
@@ -2956,7 +2969,7 @@ impl TelecommandeApp {
 
         ui.add_space(6.0);
         // Quick Jingles
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let btn_w = (ui.available_width() - 4.0) / 2.0;
             if ui.add_sized([btn_w, 26.0], egui::Button::new(RichText::new("🚨 Sirène").size(10.5).color(Color32::WHITE)).fill(Color32::from_rgb(185, 28, 28))).clicked() {
                 self.trigger_jingle_item("sirene");
@@ -3032,7 +3045,7 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("⏱️ CHRONO DE DÉBAT").strong().color(Color32::from_rgb(250, 204, 21)));
                     if active {
                         let secs = remaining.ceil() as u32;
@@ -3051,7 +3064,7 @@ impl TelecommandeApp {
                     }
                 });
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Intervenant·e :").size(10.5));
                     let edit = egui::TextEdit::singleline(&mut label)
                         .hint_text("ex : @pseudo, Invité·e, Question du chat…")
@@ -3064,7 +3077,7 @@ impl TelecommandeApp {
                     }
                 });
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for (txt, secs) in [("1 min", 60), ("3 min", 180), ("5 min", 300)] {
                         if ui.button(RichText::new(format!("▶ {}", txt)).strong()).clicked() {
                             self.timer_start(secs);
@@ -3107,7 +3120,7 @@ impl TelecommandeApp {
                         .size(10.5)
                         .color(Color32::GRAY),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let btn = egui::Button::new(RichText::new("🏁 Terminer le live & enregistrer le journal").strong().color(Color32::WHITE))
                         .fill(Color32::from_rgb(3, 105, 161));
                     if ui.add(btn).clicked() {
@@ -3209,7 +3222,7 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("💜 REMERCIEMENTS AUTO").strong().color(Color32::from_rgb(216, 180, 254)));
                     if ui.checkbox(&mut enabled, "Cadeaux, partages & follows").changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -3247,7 +3260,7 @@ impl TelecommandeApp {
                         };
                         match active {
                             Some(b) => {
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new("🎛️ BRANCHE ACTIVE :").strong().color(Color32::from_rgb(96, 165, 250)));
                                     ui.label(RichText::new(&b.label).strong().size(14.0).color(hex_color(&b.color)));
                                 });
@@ -3257,7 +3270,7 @@ impl TelecommandeApp {
                                         .color(Color32::GRAY),
                                 );
                                 ui.add_space(4.0);
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     if ui.button("↺ Remettre les textes par défaut").clicked() {
                                         self.set_branch(&cur_br);
                                     }
@@ -3307,7 +3320,7 @@ impl TelecommandeApp {
                                 .strong()
                                 .color(Color32::WHITE),
                         );
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.radio_value(&mut mode, "combine".to_string(), "🔄 Sujet + Musique").changed()
                                 || ui.radio_value(&mut mode, "musique".to_string(), "🎵 Musique seule").changed()
                                 || ui.radio_value(&mut mode, "sujet".to_string(), "📢 Sujet seul").changed()
@@ -3336,7 +3349,7 @@ impl TelecommandeApp {
                         }
 
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Taille Sujet :").size(11.0).color(Color32::from_rgb(203, 213, 225)));
                             let (mut t_sz, mut s_sz) = {
                                 let st = self.state.lock().unwrap();
@@ -3466,13 +3479,13 @@ impl TelecommandeApp {
                             )
                         };
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("🎬 VIDÉO DU LIVE (YOUTUBE & FICHIERS)")
                                     .strong()
                                     .color(Color32::from_rgb(216, 180, 254)),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            inline(ui, |ui| {
                                 let is_yt = vid_src_type == "youtube";
                                 if ui.selectable_label(is_yt, "🔴 Mode YouTube").clicked() {
                                     if let Ok(mut st) = self.state.lock() {
@@ -3529,15 +3542,15 @@ impl TelecommandeApp {
                                 .rounding(Rounding::same(6.0))
                                 .inner_margin(egui::Margin::same(8.0))
                                 .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         ui.label(RichText::new("🔴 URL Vidéo YouTube :").strong().size(11.0).color(Color32::from_rgb(248, 113, 113)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        inline(ui, |ui| {
                                             ui.label(RichText::new("⌨️ Collez avec Ctrl+V").size(10.5).color(Color32::GRAY));
                                         });
                                     });
 
                                     ui.add_space(3.0);
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         let yt_edit = ui.add(
                                             egui::TextEdit::singleline(&mut self.video_input_yt_url)
                                                 .hint_text("https://www.youtube.com/watch?v=... ou youtu.be/...")
@@ -3569,7 +3582,7 @@ impl TelecommandeApp {
 
                                     if !current_yt_id.is_empty() {
                                         ui.add_space(3.0);
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             ui.label(RichText::new(format!("🟢 Vidéo en cours : https://youtu.be/{}", current_yt_id)).size(10.5).color(Color32::from_rgb(74, 222, 128)));
                                             if ui.small_button("⏹️ Vider").clicked() {
                                                 if let Ok(mut st) = self.state.lock() {
@@ -3601,7 +3614,7 @@ impl TelecommandeApp {
 
                         ui.add_space(5.0);
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("📏 Taille vidéo :").strong().color(Color32::WHITE));
                             if ui
                                 .add(egui::Slider::new(&mut vid_scale, 8..=60).suffix(" %"))
@@ -3614,7 +3627,7 @@ impl TelecommandeApp {
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Tailles rapides :").size(11.5).color(Color32::GRAY));
                             for (lbl, pct) in [
                                 ("Mini Vignette (10%)", 10_u32),
@@ -3634,7 +3647,7 @@ impl TelecommandeApp {
 
                         ui.add_space(5.0);
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui
                                 .button(RichText::new("📁 Choisir un Dossier Bibliothèque...").strong())
                                 .clicked()
@@ -3710,7 +3723,7 @@ impl TelecommandeApp {
                                                     .and_then(|s| s.to_str())
                                                     .unwrap_or(full_p);
 
-                                                ui.horizontal(|ui| {
+                                                ui.horizontal_wrapped(|ui| {
                                                     let btn_col = if is_current {
                                                         Color32::from_rgb(147, 51, 234)
                                                     } else {
@@ -3750,7 +3763,7 @@ impl TelecommandeApp {
                             });
 
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.button("⏯️ Play / Pause Vidéo").clicked() {
                                 self.send_video_cmd("toggle_play");
                             }
@@ -3818,7 +3831,7 @@ impl TelecommandeApp {
                             ui.label("En attente d'un son sur YouTube, Spotify ou ton PC...");
                         }
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Niveau Audio Carte Son :").size(11.0));
                             ui.add(
                                 egui::ProgressBar::new(peak)
@@ -3837,7 +3850,7 @@ impl TelecommandeApp {
                         });
 
                         // Boost des barres de son des scènes (appliqué en direct, ~30 fois par seconde)
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("📊 Barres de son, boost :").size(11.0));
                             let mut st = self.state.lock().unwrap();
                             let mut boost = st.spectrum_boost_pct;
@@ -3884,23 +3897,23 @@ impl TelecommandeApp {
 
                         let mut changed = false;
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("📢 ANNONCE (ENCART DE TEXTE LIBRE)")
                                     .strong()
                                     .size(13.5)
                                     .color(Color32::from_rgb(216, 180, 254)),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            inline(ui, |ui| {
                                 let btn_col = if box_vis {
                                     Color32::from_rgb(22, 163, 74)
                                 } else {
                                     Color32::from_rgb(75, 85, 99)
                                 };
                                 let btn_txt = if box_vis {
-                                    "👁️ ENCART AFFICHÉ (Cliquer pour Masquer)"
+                                    "👁️ AFFICHÉE (clic : masquer)"
                                 } else {
-                                    "👁️ AFFICHER L'ENCART SUR LE LIVE"
+                                    "👁️ AFFICHER SUR LE LIVE"
                                 };
                                 if ui.add(egui::Button::new(RichText::new(btn_txt).strong().color(Color32::WHITE)).fill(btn_col)).clicked() {
                                     box_vis = !box_vis;
@@ -3912,7 +3925,7 @@ impl TelecommandeApp {
                         ui.add_space(6.0);
 
                         // Option Titre
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.checkbox(&mut has_title, RichText::new("🏷️ Activer un Titre").strong().color(Color32::from_rgb(147, 197, 253))).changed() {
                                 changed = true;
                             }
@@ -3937,7 +3950,7 @@ impl TelecommandeApp {
                         // Annonces gardées en mémoire
                         ui.add_space(4.0);
                         let saved = self.state.lock().map(|st| st.saved_annonces.clone()).unwrap_or_default();
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let can_save = !text.trim().is_empty() || (has_title && !title.trim().is_empty());
                             if ui
                                 .add_enabled(can_save, egui::Button::new(RichText::new("💾 Garder cette annonce").strong()))
@@ -3972,7 +3985,7 @@ impl TelecommandeApp {
                                 .show(ui, |ui| {
                                     for (i, a) in saved.iter().enumerate() {
                                         let is_current = a.has_title == has_title && a.title == title && a.text == text;
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             if ui
                                                 .add(egui::Button::new(RichText::new("📢 Afficher").strong().color(Color32::WHITE)).fill(Color32::from_rgb(22, 163, 74)))
                                                 .on_hover_text("Met cette annonce dans l'encart et l'affiche sur le live")
@@ -3985,13 +3998,11 @@ impl TelecommandeApp {
                                             }
                                             let col = if is_current { Color32::from_rgb(216, 180, 254) } else { Color32::from_rgb(203, 213, 225) };
                                             let mark = if is_current { "▶ " } else { "" };
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.small_button("🗑️").on_hover_text("Retirer de la liste").clicked() {
-                                                    delete = Some(i);
-                                                }
-                                                ui.add(egui::Label::new(RichText::new(format!("{mark}{}", a.label())).color(col)).truncate())
-                                                    .on_hover_text(&a.text);
-                                            });
+                                            if ui.small_button("🗑️").on_hover_text("Retirer de la liste").clicked() {
+                                                delete = Some(i);
+                                            }
+                                            ui.add(egui::Label::new(RichText::new(format!("{mark}{}", a.label())).color(col)).truncate())
+                                                .on_hover_text(&a.text);
                                         });
                                     }
                                 });
@@ -4019,7 +4030,7 @@ impl TelecommandeApp {
                         ui.add_space(6.0);
 
                         // Typographie & Alignement
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Taille Police :").size(12.0).color(Color32::from_rgb(203, 213, 225)));
                             if ui.add(egui::Slider::new(&mut font_sz, 10..=80).suffix(" px")).changed() {
                                 changed = true;
@@ -4037,7 +4048,7 @@ impl TelecommandeApp {
                         ui.add_space(4.0);
 
                         // Options du Cadre (Fond, Opacité, Bordure, Arrondis, Marge)
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Opacité :").size(12.0).color(Color32::from_rgb(203, 213, 225)));
                             if ui.add(egui::Slider::new(&mut bg_opac, 0..=100).suffix("%")).changed() {
                                 changed = true;
@@ -4061,7 +4072,7 @@ impl TelecommandeApp {
 
                         // Styles rapides prédéfinis
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Styles rapides :").size(11.0).color(Color32::GRAY));
                             if ui.small_button("⚡ Néon Violet").clicked() {
                                 if let Ok(mut st) = self.state.lock() {
@@ -4147,7 +4158,7 @@ impl TelecommandeApp {
                             (st.trigger_warning_visible, st.trigger_warning_text.clone())
                         };
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui
                                 .checkbox(
                                     &mut tw_vis,
@@ -4164,7 +4175,7 @@ impl TelecommandeApp {
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Texte TW :");
                             if ui.text_edit_singleline(&mut tw_txt).changed() {
                                 if let Ok(mut st) = self.state.lock() {
@@ -4196,7 +4207,7 @@ impl TelecommandeApp {
                 );
                 ui.add_space(4.0);
                             // Barre de contrôle rapide du Panneau Numéros d'Urgence
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if ui
                                     .checkbox(
                                         &mut emerg_vis,
@@ -4257,7 +4268,7 @@ impl TelecommandeApp {
                         };
 
                         // 1. En-tête de la Section avec Badge et Indicateur de Connexion
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("💬 CHAT TIKTOK LIVE & MODÉRATION")
                                     .strong()
@@ -4295,7 +4306,7 @@ impl TelecommandeApp {
                         ui.add_space(6.0);
 
                         // 2. Ligne de Connexion du compte TikTok
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("Pseudo TikTok :")
                                     .strong()
@@ -4331,7 +4342,7 @@ impl TelecommandeApp {
                         ui.add_space(4.0);
 
                         // 3. Toggles de modération & d'affichage
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui
                                 .checkbox(
                                     &mut auto_emerg,
@@ -4355,7 +4366,7 @@ impl TelecommandeApp {
                         ui.add_space(6.0);
 
                         // Contrôles typographiques du commentaire épinglé
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let (mut p_sz, mut p_align) = {
                                 let st = self.state.lock().unwrap();
                                 (st.pinned_font_size, st.pinned_align.clone())
@@ -4389,13 +4400,13 @@ impl TelecommandeApp {
                                 .rounding(Rounding::same(6.0))
                                 .inner_margin(egui::Margin::same(8.0))
                                 .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         ui.label(
                                             RichText::new(format!("📌 ÉPINGLÉ SUR LE LIVE : {}", pinned_author))
                                                 .strong()
                                                 .color(Color32::from_rgb(216, 180, 254)),
                                         );
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        inline(ui, |ui| {
                                             if ui
                                                 .add(
                                                     egui::Button::new(
@@ -4485,7 +4496,7 @@ impl TelecommandeApp {
                                                     .rounding(Rounding::same(4.0))
                                                     .inner_margin(egui::Margin::symmetric(6.0, 4.0))
                                                     .show(ui, |ui| {
-                                                        ui.horizontal(|ui| {
+                                                        ui.horizontal_wrapped(|ui| {
                                                             let (tag, tag_col) = if c.is_question {
                                                                 ("❓ Question", Color32::from_rgb(250, 204, 21))
                                                             } else if c.is_help_trigger {
@@ -4506,7 +4517,7 @@ impl TelecommandeApp {
                                                                     .color(Color32::from_rgb(241, 245, 249)),
                                                             );
 
-                                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                            inline(ui, |ui| {
                                                                 if ui
                                                                     .add(
                                                                         egui::Button::new(
@@ -4558,7 +4569,7 @@ impl TelecommandeApp {
                             )
                         };
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("🎵 JUKEBOX & VOTES MUSICAUX DU CHAT")
                                     .strong()
@@ -4571,7 +4582,7 @@ impl TelecommandeApp {
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Mode :");
                             if ui.selectable_value(&mut song_mode, "off".to_string(), "🔒 Désactivé").changed()
                                 || ui.selectable_value(&mut song_mode, "queue".to_string(), "📋 File d'Attente (!musique)").changed()
@@ -4585,7 +4596,7 @@ impl TelecommandeApp {
                         });
 
                         // Dédicace en cours
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Dédicace sur Scène :");
                             if !current_requester.is_empty() {
                                 ui.colored_label(Color32::from_rgb(250, 204, 21), format!("🎧 Demandé par {}", current_requester));
@@ -4605,7 +4616,7 @@ impl TelecommandeApp {
                         if song_mode == "queue" {
                             ui.label(RichText::new("💡 Les spectateurs tapent dans le chat : !musique [Titre] ou !sr [Titre]").size(11.0).color(Color32::from_rgb(147, 197, 253)));
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(format!("File d'attente ({} demandes) :", reqs.len())).strong().color(Color32::WHITE));
                                 if !reqs.is_empty() && ui.small_button("🗑️ Tout Vider").clicked() {
                                     if let Ok(mut st) = self.state.lock() {
@@ -4624,7 +4635,7 @@ impl TelecommandeApp {
                                     .show(ui, |ui| {
                                         let mut to_remove_id: Option<u64> = None;
                                         for req_item in &reqs {
-                                            ui.horizontal(|ui| {
+                                            ui.horizontal_wrapped(|ui| {
                                                 ui.colored_label(Color32::from_rgb(192, 132, 252), format!("@{}:", req_item.author));
                                                 ui.label(RichText::new(&req_item.query).strong().color(Color32::WHITE));
 
@@ -4666,30 +4677,30 @@ impl TelecommandeApp {
                             ui.label(RichText::new("💡 Les spectateurs votent en tapant !1, !2, !3 ou !4 dans le chat").size(11.0).color(Color32::from_rgb(147, 197, 253)));
 
                             let mut vote_changed = false;
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label("Titre / Question :");
                                 vote_changed |= ui.text_edit_singleline(&mut vote_st.title).changed();
                             });
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new("!1").strong().color(Color32::from_rgb(239, 68, 68)));
                                 vote_changed |= ui.text_edit_singleline(&mut vote_st.choice1).changed();
                                 ui.colored_label(Color32::WHITE, format!("({} votes)", vote_st.votes1));
                             });
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new("!2").strong().color(Color32::from_rgb(59, 130, 246)));
                                 vote_changed |= ui.text_edit_singleline(&mut vote_st.choice2).changed();
                                 ui.colored_label(Color32::WHITE, format!("({} votes)", vote_st.votes2));
                             });
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new("!3").strong().color(Color32::from_rgb(168, 85, 247)));
                                 vote_changed |= ui.text_edit_singleline(&mut vote_st.choice3).changed();
                                 ui.colored_label(Color32::WHITE, format!("({} votes)", vote_st.votes3));
                             });
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new("!4").strong().color(Color32::from_rgb(234, 179, 8)));
                                 vote_changed |= ui.text_edit_singleline(&mut vote_st.choice4).changed();
                                 ui.colored_label(Color32::WHITE, format!("({} votes)", vote_st.votes4));
@@ -4698,7 +4709,7 @@ impl TelecommandeApp {
                             let total_votes = vote_st.votes1 + vote_st.votes2 + vote_st.votes3 + vote_st.votes4;
                             ui.label(RichText::new(format!("Total des votes : {} ({} votants uniques)", total_votes, vote_st.voters.len())).size(11.5).color(Color32::from_rgb(209, 213, 219)));
 
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if !vote_st.active {
                                     if ui.add(egui::Button::new(RichText::new("▶ Lancer le Vote sur la Scène").strong().color(Color32::WHITE))
                                         .fill(Color32::from_rgb(22, 163, 74)))
@@ -4831,7 +4842,7 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(8.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let vis_btn = egui::Button::new(
                         RichText::new(if art_vis { "👁️ ARTICLE : EN LIGNE" } else { "👁️ Article : Masqué" })
                             .strong()
@@ -4882,7 +4893,7 @@ impl TelecommandeApp {
                         );
                         ui.add_space(4.0);
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let url_edit = ui.add(
                                 egui::TextEdit::singleline(&mut self.article_input_url)
                                     .hint_text("Collez ici l'adresse URL (ex: Midi Libre, Le Monde, Facebook)...")
@@ -4962,7 +4973,7 @@ impl TelecommandeApp {
                         );
                         ui.add_space(4.0);
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Source :").size(11.0));
                             if ui.text_edit_singleline(&mut art_source).changed() {
                                 changed = true;
@@ -4980,7 +4991,7 @@ impl TelecommandeApp {
                         }
 
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.checkbox(&mut art_show_img, "Afficher l'image").changed() {
                                 changed = true;
                             }
@@ -5014,7 +5025,7 @@ impl TelecommandeApp {
                                 .inner_margin(egui::Margin::same(10.0))
                                 .show(ui, |ui| {
                                     ui.vertical(|ui| {
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             ui.label(RichText::new("🪄 Lien Web détecté dans le contenu de l'article !").strong().color(Color32::from_rgb(56, 189, 248)));
                                         });
                                         ui.add_space(4.0);
@@ -5116,7 +5127,7 @@ impl TelecommandeApp {
                         ui.add_space(6.0);
 
                         // Typographie & Alignement
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Taille Titre :");
                             if ui.add(egui::Slider::new(&mut art_font_title, 12..=72).suffix(" px")).changed() {
                                 changed = true;
@@ -5127,7 +5138,7 @@ impl TelecommandeApp {
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Alignement :");
                             if ui.selectable_label(art_align == "left", "Gauche").clicked() {
                                 art_align = "left".to_string();
@@ -5146,7 +5157,7 @@ impl TelecommandeApp {
                         ui.add_space(4.0);
 
                         // Fond & Bordure
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Opacité Fond :");
                             if ui.add(egui::Slider::new(&mut art_bg_opac, 0..=100).suffix("%")).changed() {
                                 changed = true;
@@ -5157,7 +5168,7 @@ impl TelecommandeApp {
                             }
                         });
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Arrondi Coins :");
                             if ui.add(egui::Slider::new(&mut art_border_rad, 0..=24).suffix(" px")).changed() {
                                 changed = true;
@@ -5170,7 +5181,7 @@ impl TelecommandeApp {
                         ui.add_space(4.0);
 
                         // Défilement automatique
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.checkbox(&mut art_auto_scroll, "↕️ Défilement Automatique (Auto-Scroll)").changed() {
                                 changed = true;
                             }
@@ -5240,9 +5251,9 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("📺 LECTEUR VIDÉO YOUTUBE SUR LE LIVE").strong().size(13.5).color(Color32::from_rgb(252, 165, 165)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    inline(ui, |ui| {
                         let st_badge = if vid_act {
                             RichText::new("● EN DIFFUSION LIVE").strong().size(11.0).color(Color32::from_rgb(74, 222, 128))
                         } else {
@@ -5255,7 +5266,7 @@ impl TelecommandeApp {
 
                 // Saisie URL YouTube
                 ui.label(RichText::new("Collez l'URL ou l'identifiant de la vidéo YouTube :").size(11.0).color(Color32::from_rgb(209, 213, 219)));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let text_edit = egui::TextEdit::singleline(&mut self.video_input_yt_url)
                         .hint_text("https://www.youtube.com/watch?v=... ou Shorts...")
                         .desired_width(ui.available_width() - 85.0);
@@ -5317,7 +5328,7 @@ impl TelecommandeApp {
                 ui.label(RichText::new("⚙️ Options de Présentation & Lecture :").strong().size(11.5).color(Color32::WHITE));
                 ui.add_space(4.0);
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.checkbox(&mut auto_p, "Lecture Auto (Autoplay)").changed() {
                         if let Ok(mut st) = self.state.lock() {
                             st.video_yt_autoplay = auto_p;
@@ -5332,7 +5343,7 @@ impl TelecommandeApp {
                     }
                 });
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.checkbox(&mut ctrl_p, "Afficher les Contrôles").changed() {
                         if let Ok(mut st) = self.state.lock() {
                             st.video_yt_controls = ctrl_p;
@@ -5356,7 +5367,7 @@ impl TelecommandeApp {
 
                 ui.add_space(10.0);
                 // Commandes de Diffusion
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let b_toggle = egui::Button::new(
                         RichText::new(if vid_act { "⏹️ ARRÊTER LA VIDÉO" } else { "▶️ ACTIVER LA DIFFUSION" })
                             .strong()
@@ -5407,9 +5418,9 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("🎯 JAUGE OBJECTIF TAPOTEMENTS & LIKES").strong().size(13.0).color(Color32::from_rgb(252, 165, 165)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    inline(ui, |ui| {
                         if ui.checkbox(&mut goal_state.active, "Afficher sur le Live").changed() {
                             if let Ok(mut st) = self.state.lock() {
                                 st.like_goal.active = goal_state.active;
@@ -5420,7 +5431,7 @@ impl TelecommandeApp {
                 });
                 ui.add_space(6.0);
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Titre :").size(11.0));
                     if ui.text_edit_singleline(&mut goal_state.title).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5430,7 +5441,7 @@ impl TelecommandeApp {
                     }
                 });
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Likes Actuels :").size(11.0));
                     let mut cur_likes_i32 = goal_state.current_likes as i32;
                     if ui.add(egui::DragValue::new(&mut cur_likes_i32).speed(50.0).range(0..=1_000_000)).changed() {
@@ -5464,9 +5475,9 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("🗳️ SONDAGE EN DIRECT DU CHAT (Tapez !1, !2...)").strong().size(13.0).color(Color32::from_rgb(147, 197, 253)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    inline(ui, |ui| {
                         if ui.checkbox(&mut poll_state.active, "Sondage Ouvert").changed() {
                             if let Ok(mut st) = self.state.lock() {
                                 st.poll.active = poll_state.active;
@@ -5479,7 +5490,7 @@ impl TelecommandeApp {
                 });
                 ui.add_space(6.0);
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Question :").size(11.0));
                     if ui.text_edit_singleline(&mut poll_state.question).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5491,7 +5502,7 @@ impl TelecommandeApp {
                 });
 
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("!1 :");
                     if ui.text_edit_singleline(&mut poll_state.choice1).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5510,7 +5521,7 @@ impl TelecommandeApp {
                     }
                 });
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("!3 :");
                     if ui.text_edit_singleline(&mut poll_state.choice3).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5530,7 +5541,7 @@ impl TelecommandeApp {
                 });
 
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(RichText::new("🔄 Réinitialiser les Votes").size(11.0)).clicked() {
                         if let Ok(mut st) = self.state.lock() {
                             st.poll.votes1 = 0;
@@ -5606,13 +5617,13 @@ impl TelecommandeApp {
                 .rounding(Rounding::same(8.0))
                 .inner_margin(egui::Margin::same(10.0))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(titre).strong().color(col));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            o = ui.button("↗ Ouvrir l'outil").on_hover_text("Va à l'outil complet dans son onglet").clicked();
+                        inline(ui, |ui| {
                             s = ui
                                 .add(egui::Button::new(RichText::new(stop).strong().color(Color32::WHITE)).fill(Color32::from_rgb(153, 27, 27)))
                                 .clicked();
+                            o = ui.button("↗ Ouvrir l'outil").on_hover_text("Va à l'outil complet dans son onglet").clicked();
                         });
                     });
                     if !detail.is_empty() {
@@ -5778,7 +5789,7 @@ impl TelecommandeApp {
                 ui.label(RichText::new("👤 COMPTES TIKTOK & DIFFUSION").strong().size(13.0).color(Color32::from_rgb(216, 180, 254)));
                 ui.add_space(6.0);
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Compte Hôte du Live :").size(11.5));
                     if ui.text_edit_singleline(&mut host_acc).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5789,7 +5800,7 @@ impl TelecommandeApp {
                     }
                 });
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Compte Secondaire (Tapoteur) :").size(11.5));
                     if ui.text_edit_singleline(&mut helper_acc).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5813,9 +5824,9 @@ impl TelecommandeApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("👆 AUTO-TAPOTEUR INTELLIGENT (ANTI-DÉTECTION)").strong().size(13.0).color(Color32::from_rgb(253, 164, 175)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    inline(ui, |ui| {
                         let badge_col = if tapper_cfg.enabled { Color32::from_rgb(74, 222, 128) } else { Color32::from_rgb(156, 163, 175) };
                         let badge_txt = if tapper_cfg.enabled { "● TAPOTAGE ACTIF" } else { "○ INACTIF" };
                         ui.label(RichText::new(badge_txt).strong().size(11.0).color(badge_col));
@@ -5826,7 +5837,7 @@ impl TelecommandeApp {
 
                 // Choix du mode
                 ui.label(RichText::new("Méthode de tapotage :").size(11.0));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.selectable_label(tapper_cfg.mode == "post_message", "Option 1: Arrière-Plan Windows (PostMessage)").clicked() {
                         tapper_cfg.mode = "post_message".to_string();
                         if let Ok(mut st) = self.state.lock() {
@@ -5844,7 +5855,7 @@ impl TelecommandeApp {
                 });
 
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Titre de la fenêtre TikTok à cibler :").size(11.0));
                     if ui.text_edit_singleline(&mut tapper_cfg.target_window_title).changed() {
                         if let Ok(mut st) = self.state.lock() {
@@ -5855,7 +5866,7 @@ impl TelecommandeApp {
                 });
 
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Cadence :").size(11.0));
                     let mut cps_i32 = tapper_cfg.clicks_per_second as i32;
                     if ui.add(egui::Slider::new(&mut cps_i32, 1..=12).text("tapotements / sec")).changed() {
@@ -5866,7 +5877,7 @@ impl TelecommandeApp {
                     }
                 });
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.checkbox(&mut tapper_cfg.jitter_enabled, "Dispersion aléatoire ±5px (Imitation humaine)").changed() {
                         if let Ok(mut st) = self.state.lock() {
                             st.tapper_config.jitter_enabled = tapper_cfg.jitter_enabled;
@@ -5930,7 +5941,7 @@ impl TelecommandeApp {
                 changed |= ui
                     .checkbox(&mut fit_auto, "Ajuster le contenu à la taille des encarts (annonce, urgences, avertissement, question)")
                     .changed();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Vidéo dans son encart :");
                     changed |= ui.selectable_value(&mut video_fit, "contain".to_string(), "Cadre entier").changed();
                     changed |= ui.selectable_value(&mut video_fit, "cover".to_string(), "Remplir (recadre un peu)").changed();
@@ -5943,7 +5954,7 @@ impl TelecommandeApp {
                     }
                 }
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let saved = if saved_formats.is_empty() { "aucune enregistrée".to_string() } else { format!("enregistrée pour {}", saved_formats.join(" et ")) };
                     ui.label(RichText::new(format!("Disposition : {}", saved)).size(10.5).color(Color32::GRAY));
                     if ui.button("↺ Réinitialiser la mise en page").on_hover_text("Remet tous les encarts à leur place et taille d'origine, sur toutes les scènes").clicked() {
@@ -5959,7 +5970,7 @@ impl TelecommandeApp {
 
     /// Ligne « fond d'écran » : chemin actuel + bouton qui copie l'image choisie dans assets/
     fn render_bg_picker(ui: &mut egui::Ui, label: &str, slot_name: &str, current: &mut String) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(label).size(11.0).color(Color32::from_rgb(229, 231, 235)));
             if ui.button("📂 Choisir…").clicked() {
                 if let Some(path) = rfd::FileDialog::new()
@@ -6051,7 +6062,7 @@ impl TelecommandeApp {
                         });
                         Self::render_bg_picker(ui, "Fond 9:16", &format!("{}_9_16", b.id), &mut b.bg_9_16);
                         Self::render_bg_picker(ui, "Fond 16:9", &format!("{}_16_9", b.id), &mut b.bg_16_9);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if i > 0 && ui.button("⬆ Monter").clicked() {
                                 move_up = Some(i);
                             }
@@ -6071,7 +6082,7 @@ impl TelecommandeApp {
                 }
 
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button("➕ Ajouter une branche").clicked() {
                         let mut n = draft.len() + 1;
                         while draft.iter().any(|b| b.id == format!("branche{}", n)) {
@@ -6101,7 +6112,7 @@ impl TelecommandeApp {
                 let dirty = draft != saved;
                 if dirty {
                     ui.add_space(4.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new("Modifications non enregistrées").color(Color32::from_rgb(250, 204, 21)));
                         if ui.button(RichText::new("💾 Enregistrer").strong()).clicked() {
                             if let Ok(mut st) = self.state.lock() {
@@ -6136,13 +6147,13 @@ impl TelecommandeApp {
                     .inner_margin(egui::Margin::same(10.0))
                     .show(ui, |ui| {
                         let mut add_jingle_clicked = false;
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new("🔊 SONS & JINGLES (MP3 & VIDÉOS)")
                                     .strong()
                                     .color(Color32::from_rgb(216, 180, 254)),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            inline(ui, |ui| {
                                 if ui
                                     .add(
                                         egui::Button::new(
@@ -6197,7 +6208,7 @@ impl TelecommandeApp {
                             .max_height(160.0)
                             .show(ui, |ui| {
                                 for (idx, jingle) in jingles_copy.iter_mut().enumerate() {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         let btn_col = match jingle.media_type.as_str() {
                                             "video" => Color32::from_rgb(124, 58, 237),
                                             "audio" => Color32::from_rgb(13, 148, 136),

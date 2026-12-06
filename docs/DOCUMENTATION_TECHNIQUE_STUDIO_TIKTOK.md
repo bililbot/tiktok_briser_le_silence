@@ -111,6 +111,7 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 | **📝 Bilan** | `render_tab_bilan` | `render_help_alerts`, `render_journal_controls` |
 | **⚙️ Réglages** | `render_tab_reglages` | volets repliables : `render_branch_editor`, `render_stage_layout_controls`, Sécurité (`section_emergency_display` + `section_trigger_warning`), `render_thanks_controls`, `render_tab_preferences` (comptes, auto-tappeur) |
 
+> ℹ️ Fenêtre étroite (2.7.1) : toutes les rangées utilisent `ui.horizontal_wrapped`, et les anciens blocs `right_to_left` passent par `inline()`, qui ajoute les widgets à la suite dans la rangée. Onglets, boutons rapides et branches calculent combien de boutons tiennent par ligne : 6 ou 3 pour les onglets et les boutons rapides, 4 ou 2 pour les branches.
 > ℹ️ En 2.2.0, les anciens onglets Régie et Bannières ont été découpés en fonctions `section_*` (code déplacé tel quel). L'encart d'annonce, qui existait en double, a été supprimé de l'ancien onglet Régie.
 > Barre du haut : voyant **● / ○ Chat** (`chat_status` contient « 🟢 ») et badge **🆘 N** (demandes non traitées, clic → Bilan).
 > La configuration du bot et celle des numéros d'urgence s'ouvrent dans des fenêtres séparées (`bot_config.json`, `emergency_numbers.json`).

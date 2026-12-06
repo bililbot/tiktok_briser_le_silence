@@ -371,7 +371,7 @@ Configuration : `FullLiveState.tapper_config` (struct `TapperConfig`).
 
 ### `live_state.json` et `studio_preferences.json`
 * `save_state_json()` dépose l'état complet (`FullLiveState`) en mémoire. Un thread d'arrière-plan l'écrit **au plus une fois par seconde**, et seulement s'il a changé, dans `live_state.json` et `studio_preferences.json` du dossier du studio.
-* À la fermeture de la régie (`on_exit`), la dernière sauvegarde en attente est écrite immédiatement.
+* À la fermeture de la régie (`on_exit`), la dernière sauvegarde en attente est écrite immédiatement. Depuis 2.7.3, `close_regie_windows()` envoie aussi `WM_CLOSE` aux fenêtres ouvertes par la régie : scènes, presse, urgences et boîte à musique. Elles sont reconnues à leur titre **exact** (`REGIE_WINDOW_TITLES`). Un onglet ordinaire de navigateur garde un suffixe (« - Google Chrome »), il n'est donc jamais fermé.
 * Les deux fichiers sont des copies identiques. Il n'existe pas de format de préférences séparé.
 * **Au démarrage** (`load_preferences`) : lecture de `studio_preferences.json`, sinon de `live_state.json`. Seuls ces champs sont restaurés :
   * `branch`, `custom_topic`, `custom_sub` ;

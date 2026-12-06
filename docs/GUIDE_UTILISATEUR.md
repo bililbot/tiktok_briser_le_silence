@@ -91,12 +91,13 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.7.2** : le nom et la version.
+- **LIVE RÉGIE v2.7.3** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
 - **Format** : bascule entre les scènes 9:16 et 16:9.
 - **Mode Mini** : une petite fenêtre avec l'essentiel, à garder dans un coin de l'écran.
+- **Fermer la régie** (la croix de la fenêtre) ferme aussi toutes les fenêtres qu'elle a ouvertes : la scène, la revue de presse, les numéros d'urgence et la boîte à musique. Tes autres fenêtres de navigateur ne sont pas touchées.
 - **Les boutons de branches** (💜 VSS & Inceste, ✊ Politique, 🎸 Musique, ☕ Chill…) changent le thème du live. Les 3 premiers ont les raccourcis **F9, F10, F11**.
 - **Les boutons rapides** (violets ou colorés quand c'est affiché) :
   - **[!] Urg.**, **[TW]**, **[VID]** : afficher / masquer les numéros d'urgence, l'avertissement de sujet sensible et la vidéo ;

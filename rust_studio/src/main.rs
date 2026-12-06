@@ -978,6 +978,42 @@ fn place_stage_window_when_ready(format_label: &'static str) {
     });
 }
 
+/// Titres exacts des fenêtres ouvertes par la régie : scènes, presse et urgences (Edge en mode application,
+/// dont le titre est celui de la page) et boîte à musique. Le titre doit être identique : un onglet ordinaire
+/// de Chrome ou d'Edge a un suffixe (« - Google Chrome »…) et n'est donc jamais fermé.
+const REGIE_WINDOW_TITLES: [&str; 5] = [
+    "STUDIO_LIVE_TIKTOK 16:9",
+    "STUDIO_LIVE_TIKTOK 9:16",
+    "URGENCES_VSS_TIKTOK",
+    "📰 REVUE DE PRESSE & ARTICLES — Live TikTok",
+    "MUSIQUE_LIVE_TIKTOK",
+];
+
+/// Ferme (WM_CLOSE, fermeture normale) toutes les fenêtres ouvertes par la régie, à la fermeture de celle-ci
+fn close_regie_windows() {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, PostMessageW, WM_CLOSE};
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let list = &mut *(lparam.0 as *mut Vec<HWND>);
+        let mut buf = [0u16; 512];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        if len > 0 {
+            let title = String::from_utf16_lossy(&buf[..len as usize]);
+            if REGIE_WINDOW_TITLES.iter().any(|t| title.trim() == *t) {
+                list.push(hwnd);
+            }
+        }
+        BOOL(1)
+    }
+    let mut list: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut _ as isize));
+        for hwnd in list {
+            let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 /// Ré-affiche les scènes réduites sans leur donner le focus (TikTok LIVE Studio ne capture pas une fenêtre réduite)
 fn restore_stage_windows() {
     use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
@@ -6312,6 +6348,8 @@ impl eframe::App for TelecommandeApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.stop_tiktok_chat_bridge();
         flush_state_json();
+        // Fermer aussi la scène, la presse, les urgences et la boîte à musique ouvertes par la régie
+        close_regie_windows();
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

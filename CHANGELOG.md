@@ -11,6 +11,11 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.7.3] — 2026-12-06
+
+### Améliorations
+- **Fermer la régie ferme toutes ses fenêtres** : la scène (9:16 ou 16:9), la revue de presse, les numéros d'urgence et la boîte à musique. Seules les fenêtres ouvertes par la régie sont fermées ; tes autres fenêtres de navigateur ne sont pas touchées.
+
 ## [2.7.2] — 2026-12-06
 
 ### Améliorations

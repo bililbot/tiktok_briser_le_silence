@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.6.1** : le nom et la version.
+- **LIVE RÉGIE v2.7.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -107,13 +107,16 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 ### Les onglets
 | Onglet | À quoi il sert |
 | :--- | :--- |
+| **🟢 En cours** | Tout ce qui est utilisé en ce moment, réuni au même endroit et mis à jour tout seul : annonce, vidéo, numéros d'urgence, avertissement, chrono, revue de presse, question épinglée, sondage, jauge de likes, jukebox, lecteur musique, bouclier. Un outil apparaît dès que tu l'utilises et disparaît quand tu l'arrêtes. Le nombre d'outils actifs s'affiche sur l'onglet, par exemple « 🟢 En cours (3) » |
 | **🔴 Direct** | Pendant le live : chrono de débat, branche active, textes de la scène, sons et jingles |
 | **🖼️ Contenus** | Ce que tu montres : vidéo (YouTube ou fichiers), annonce, revue de presse, musique en cours |
 | **👥 Public** | Ton public : chat et questions épinglées, jukebox, sondages, jauge de likes |
 | **📝 Bilan** | Demandes d'aide à recontacter, journal du live |
 | **⚙️ Réglages** | Tout ce qui se configure une fois : branches, mise en page des scènes, sécurité (numéros d'urgence, avertissement), remerciements, comptes TikTok, auto-tappeur |
 
-> 💡 La règle : les quatre premiers onglets servent **pendant** le live ; tout ce qui se règle à l'avance est dans **⚙️ Réglages**, rangé en volets que tu ouvres d'un clic.
+> 💡 Dans **🟢 En cours**, l'annonce, la vidéo, le chrono, les numéros d'urgence et l'avertissement s'affichent en entier, utilisables directement. Les autres outils ont une carte avec un bouton pour les arrêter et un bouton **↗ Ouvrir l'outil** qui t'emmène à l'outil complet.
+>
+> 💡 La règle : les onglets de **🔴 Direct** à **📝 Bilan** servent **pendant** le live ; tout ce qui se règle à l'avance est dans **⚙️ Réglages**, rangé en volets que tu ouvres d'un clic.
 
 ---
 
@@ -191,7 +194,7 @@ Pour être sûr d'avoir du français pendant le live, lance la vidéo dans la r�
 L'encart des sous-titres se **déplace et s'étire** comme les autres : le texte grandit avec sa largeur. Réglage **Taille** en plus. Les boutons lecture, pause et ±10 s de la régie marchent maintenant aussi pour les vidéos YouTube.
 - **Article** : onglet **🖼️ Contenus**, volet **Revue de presse**. Colle le lien, clique **🪄 Extraire**, puis ouvre la fenêtre dédiée.
 - **Sondage** : onglet **👥 Public**. Écris la question et les choix ; les spectateurs votent en tapant `!1`, `!2`, `!3` ou `!4`.
-- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce**. Écris ton message, et **F4** l'affiche ou le masque.
+- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce**. Écris ton message, et **F4** l'affiche ou le masque. Pour garder une annonce en mémoire, clique **💾 Garder cette annonce** : elle rejoint la liste en dessous. Chaque annonce gardée a un bouton **📢 Afficher** (la met dans l'encart et l'affiche sur le live), **📝 Charger** (la met dans l'encart sans l'afficher) et **🗑️** (la retire de la liste). L'annonce en cours est marquée **▶**.
 
 ### Placer et redimensionner les encarts
 Directement sur la scène, ouverte dans le navigateur ou dans TikTok LIVE Studio :

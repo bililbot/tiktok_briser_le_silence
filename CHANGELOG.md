@@ -11,6 +11,14 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.7.0] — 2026-12-06
+
+### Nouveautés
+- **Nouvel onglet 🟢 En cours**, en premier. Il réunit tout ce qui est utilisé en ce moment et se met à jour tout seul : un outil apparaît dès que tu l'utilises et disparaît quand tu l'arrêtes. Le nombre d'outils actifs s'affiche sur l'onglet, par exemple « 🟢 En cours (3) ».
+  - L'annonce, la vidéo, le chrono, les numéros d'urgence et l'avertissement y sont en entier, utilisables directement.
+  - La revue de presse, la question épinglée, le sondage, la jauge de likes, le jukebox, le lecteur musique et le bouclier ont une carte avec un bouton pour les arrêter et un bouton **↗ Ouvrir l'outil**.
+- **Annonces gardées en mémoire.** Dans l'encart 📢 Annonce, **💾 Garder cette annonce** ajoute le titre et le texte à une liste. Chaque annonce gardée se remet d'un clic : **📢 Afficher** (dans l'encart et sur le live) ou **📝 Charger** (dans l'encart seulement). **🗑️** la retire. La liste est conservée d'un lancement à l'autre.
+
 ## [2.6.1] — 2026-12-04
 
 ### Améliorations

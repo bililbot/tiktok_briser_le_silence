@@ -100,10 +100,11 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 - **sélecteur unique des branches** (généré depuis `branches.json`) ;
 - bascules urgences / TW / vidéo / jukebox.
 
-**5 onglets** (`render_tab_selector`), rangés selon le moment d'utilisation. Chaque onglet est **composé de fonctions de section** ; la configuration est regroupée dans Réglages.
+**6 onglets** (`render_tab_selector`), rangés selon le moment d'utilisation. Chaque onglet est **composé de fonctions de section** ; la configuration est regroupée dans Réglages.
 
 | Onglet | Fonction | Sections affichées |
 | :--- | :--- | :--- |
+| **🟢 En cours** (2.7.0) | `render_tab_en_cours` | Calculé à chaque image par `active_tools()` depuis `FullLiveState` : `shield_active`, `timer_active`, `emergency_visible`, `trigger_warning_visible`, `video_active`, `custom_box_visible`, `article.visible`, `pinned_visible`, `poll.active`, `like_goal.active`, `song_mode != "off"`, lecteur (`music_hud_visible` + morceau en lecture). Chrono, urgences, avertissement, vidéo et annonce réutilisent leurs fonctions `section_*` complètes ; les autres ont une carte (arrêter / `↗ Ouvrir l'outil` qui change `active_tab`). Le libellé de l'onglet affiche le nombre d'outils actifs |
 | **🔴 Direct** | `render_tab_direct` | `render_debate_timer`, `section_branch_active`, `section_scene_texts`, `render_tab_soundboard` |
 | **🖼️ Contenus** | `render_tab_contenus` | `section_video`, volet `render_tab_youtube` (préréglages), `section_annonce`, volet `render_tab_articles`, `section_music_detected` |
 | **👥 Public** | `render_tab_public` | `render_tab_chat` (chat, épinglés, jukebox), `render_tab_sondages` (jauge, sondage) |
@@ -376,6 +377,7 @@ Configuration : `FullLiveState.tapper_config` (struct `TapperConfig`).
   * `tiktok_host_account`, `tiktok_helper_account`, `chat_handle` ;
   * `custom_backgrounds`, `like_goal`, `poll`, `tapper_config`, `article` ;
   * `video_yt_autoplay`, `video_yt_loop`, `video_yt_controls`, `video_yt_mute`.
+* Avant cela, `main` charge déjà l'état complet depuis `live_state.json` (`initial_state`) : les autres champs, comme `saved_annonces` (annonces gardées, 2.7.0) ou `spectrum_boost_pct`, sont donc conservés d'un lancement à l'autre.
 
 ### Autres fichiers (lus/écrits dans le dossier du studio)
 | Fichier | Contenu |

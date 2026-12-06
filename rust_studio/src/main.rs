@@ -489,6 +489,30 @@ impl Default for ArticleState {
     }
 }
 
+/// Annonce enregistrée (titre facultatif + texte)
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct SavedAnnonce {
+    #[serde(default)]
+    pub has_title: bool,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub text: String,
+}
+
+impl SavedAnnonce {
+    /// Nom court affiché dans la liste : le titre, sinon le début du texte
+    fn label(&self) -> String {
+        let base = if self.has_title && !self.title.trim().is_empty() { self.title.trim() } else { self.text.trim() };
+        let first_line = base.lines().next().unwrap_or("");
+        let mut s: String = first_line.chars().take(40).collect();
+        if first_line.chars().count() > 40 || base.lines().count() > 1 {
+            s.push('…');
+        }
+        if s.is_empty() { "(annonce vide)".to_string() } else { s }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FullLiveState {
     pub branch: String,
@@ -603,6 +627,9 @@ pub struct FullLiveState {
     pub custom_box_padding: u32,
     #[serde(default = "default_22")]
     pub custom_box_title_font_size: u32,
+    /// Annonces gardées en mémoire, à recharger ou afficher d'un clic
+    #[serde(default)]
+    pub saved_annonces: Vec<SavedAnnonce>,
     #[serde(default = "default_22")]
     pub custom_topic_font_size: u32,
     #[serde(default = "default_14")]
@@ -1410,6 +1437,7 @@ impl Default for FullLiveState {
             custom_box_border_radius: 10,
             custom_box_padding: 12,
             custom_box_title_font_size: 22,
+            saved_annonces: Vec::new(),
             custom_topic_font_size: 22,
             custom_sub_font_size: 14,
             article: ArticleState::default(),
@@ -1564,9 +1592,27 @@ fn save_bot_config_file(cfg: &BotConfig) {
     }
 }
 
+/// Outil en cours d'utilisation, listé dans l'onglet « 🟢 En cours »
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
+enum ActiveTool {
+    Bouclier,
+    Chrono,
+    Urgences,
+    Avertissement,
+    Video,
+    Annonce,
+    Presse,
+    Epingle,
+    Sondage,
+    Jauge,
+    Jukebox,
+    Musique,
+}
+
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Serialize, Deserialize)]
 /// Onglets rangés selon le moment d'utilisation ; toute la configuration est dans Réglages
 enum TelecommandeTab {
+    EnCours,  // tout ce qui est utilisé en ce moment (se remplit tout seul)
     Direct,   // pendant le live : chrono, textes de la scène, sons
     Contenus, // ce qu'on montre : vidéo, annonce, presse, musique
     Public,   // chat, questions, sondages, jauge, jukebox
@@ -2741,7 +2787,10 @@ impl TelecommandeApp {
 
     fn render_tab_selector(&mut self, ui: &mut egui::Ui) {
         // 4 onglets d'usage + Réglages à part (toute la configuration au même endroit)
+        let n_actifs = self.active_tools().len();
+        let en_cours = if n_actifs > 0 { format!("🟢 En cours ({n_actifs})") } else { "⚪ En cours".to_string() };
         let tabs = [
+            (TelecommandeTab::EnCours, en_cours.as_str(), Color32::from_rgb(22, 163, 74)),
             (TelecommandeTab::Direct, "🔴 Direct", Color32::from_rgb(220, 38, 38)),
             (TelecommandeTab::Contenus, "🖼️ Contenus", Color32::from_rgb(234, 88, 12)),
             (TelecommandeTab::Public, "👥 Public", Color32::from_rgb(59, 130, 246)),
@@ -3883,6 +3932,88 @@ impl TelecommandeApp {
                         ui.label(RichText::new("Texte / Message :").strong().color(Color32::WHITE));
                         if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(3).desired_width(ui.available_width())).changed() {
                             changed = true;
+                        }
+
+                        // Annonces gardées en mémoire
+                        ui.add_space(4.0);
+                        let saved = self.state.lock().map(|st| st.saved_annonces.clone()).unwrap_or_default();
+                        ui.horizontal(|ui| {
+                            let can_save = !text.trim().is_empty() || (has_title && !title.trim().is_empty());
+                            if ui
+                                .add_enabled(can_save, egui::Button::new(RichText::new("💾 Garder cette annonce").strong()))
+                                .on_hover_text("Ajoute le titre et le texte actuels à la liste des annonces gardées")
+                                .clicked()
+                            {
+                                let item = SavedAnnonce { has_title, title: title.clone(), text: text.clone() };
+                                if let Ok(mut st) = self.state.lock() {
+                                    // Pas de doublon : une annonce identique n'est gardée qu'une fois
+                                    let exists = st.saved_annonces.iter().any(|a| {
+                                        a.has_title == item.has_title && a.title == item.title && a.text == item.text
+                                    });
+                                    if !exists {
+                                        st.saved_annonces.push(item);
+                                        save_state_json(&st);
+                                    }
+                                }
+                            }
+                            ui.label(
+                                RichText::new(format!("{} annonce(s) gardée(s)", saved.len()))
+                                    .size(11.0)
+                                    .color(Color32::GRAY),
+                            );
+                        });
+                        if !saved.is_empty() {
+                            let mut load: Option<(usize, bool)> = None;
+                            let mut delete: Option<usize> = None;
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(28, 22, 44))
+                                .rounding(Rounding::same(6.0))
+                                .inner_margin(egui::Margin::same(6.0))
+                                .show(ui, |ui| {
+                                    for (i, a) in saved.iter().enumerate() {
+                                        let is_current = a.has_title == has_title && a.title == title && a.text == text;
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .add(egui::Button::new(RichText::new("📢 Afficher").strong().color(Color32::WHITE)).fill(Color32::from_rgb(22, 163, 74)))
+                                                .on_hover_text("Met cette annonce dans l'encart et l'affiche sur le live")
+                                                .clicked()
+                                            {
+                                                load = Some((i, true));
+                                            }
+                                            if ui.button("📝 Charger").on_hover_text("Met cette annonce dans l'encart sans changer l'affichage").clicked() {
+                                                load = Some((i, false));
+                                            }
+                                            let col = if is_current { Color32::from_rgb(216, 180, 254) } else { Color32::from_rgb(203, 213, 225) };
+                                            let mark = if is_current { "▶ " } else { "" };
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.small_button("🗑️").on_hover_text("Retirer de la liste").clicked() {
+                                                    delete = Some(i);
+                                                }
+                                                ui.add(egui::Label::new(RichText::new(format!("{mark}{}", a.label())).color(col)).truncate())
+                                                    .on_hover_text(&a.text);
+                                            });
+                                        });
+                                    }
+                                });
+                            if let Some((i, show)) = load {
+                                if let Some(a) = saved.get(i) {
+                                    has_title = a.has_title;
+                                    title = a.title.clone();
+                                    text = a.text.clone();
+                                    if show {
+                                        box_vis = true;
+                                    }
+                                    changed = true;
+                                }
+                            }
+                            if let Some(i) = delete {
+                                if let Ok(mut st) = self.state.lock() {
+                                    if i < st.saved_annonces.len() {
+                                        st.saved_annonces.remove(i);
+                                        save_state_json(&st);
+                                    }
+                                }
+                            }
                         }
 
                         ui.add_space(6.0);
@@ -5424,6 +5555,143 @@ impl TelecommandeApp {
     // ONGLETS (composés des sections ; la configuration est dans Réglages)
     // =========================================================
 
+    /// Outils actuellement en cours d'utilisation (affichés sur la scène ou en marche)
+    fn active_tools(&self) -> Vec<ActiveTool> {
+        let Ok(st) = self.state.lock() else { return Vec::new() };
+        let mut v = Vec::new();
+        if st.shield_active { v.push(ActiveTool::Bouclier); }
+        if st.timer_active { v.push(ActiveTool::Chrono); }
+        if st.emergency_visible { v.push(ActiveTool::Urgences); }
+        if st.trigger_warning_visible { v.push(ActiveTool::Avertissement); }
+        if st.video_active { v.push(ActiveTool::Video); }
+        if st.custom_box_visible { v.push(ActiveTool::Annonce); }
+        if st.article.visible { v.push(ActiveTool::Presse); }
+        if st.pinned_visible { v.push(ActiveTool::Epingle); }
+        if st.poll.active { v.push(ActiveTool::Sondage); }
+        if st.like_goal.active { v.push(ActiveTool::Jauge); }
+        if st.song_mode != "off" && !st.song_mode.is_empty() { v.push(ActiveTool::Jukebox); }
+        if st.music_hud_visible && st.spotify.playing && !st.spotify.title.is_empty() { v.push(ActiveTool::Musique); }
+        v
+    }
+
+    /// 🟢 En cours : tout ce qui est utilisé en ce moment, mis à jour automatiquement
+    fn render_tab_en_cours(&mut self, ui: &mut egui::Ui) {
+        let tools = self.active_tools();
+        if tools.is_empty() {
+            ui.add_space(20.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new("Aucun outil en cours").strong().size(15.0).color(Color32::from_rgb(203, 213, 225)));
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Dès que tu affiches une annonce, une vidéo, les numéros d'urgence, un sondage, le chrono…\nil apparaît ici tout seul, et disparaît quand tu l'arrêtes.")
+                        .size(11.5)
+                        .color(Color32::GRAY),
+                );
+            });
+            return;
+        }
+        ui.label(
+            RichText::new(format!("{} outil(s) en cours : ils apparaissent et disparaissent tout seuls.", tools.len()))
+                .size(11.5)
+                .color(Color32::GRAY),
+        );
+        ui.add_space(4.0);
+
+        // Petite carte : nom, détail, bouton pour arrêter et bouton pour ouvrir l'outil complet
+        fn carte(ui: &mut egui::Ui, col: Color32, titre: &str, detail: &str, stop: &str) -> (bool, bool) {
+            let (mut s, mut o) = (false, false);
+            egui::Frame::none()
+                .fill(Color32::from_rgb(20, 24, 34))
+                .stroke(Stroke::new(1.2_f32, col))
+                .rounding(Rounding::same(8.0))
+                .inner_margin(egui::Margin::same(10.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(titre).strong().color(col));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            o = ui.button("↗ Ouvrir l'outil").on_hover_text("Va à l'outil complet dans son onglet").clicked();
+                            s = ui
+                                .add(egui::Button::new(RichText::new(stop).strong().color(Color32::WHITE)).fill(Color32::from_rgb(153, 27, 27)))
+                                .clicked();
+                        });
+                    });
+                    if !detail.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(detail).size(11.5).color(Color32::from_rgb(203, 213, 225))).truncate());
+                    }
+                });
+            ui.add_space(6.0);
+            (s, o)
+        }
+
+        for tool in tools {
+            match tool {
+                ActiveTool::Bouclier => {
+                    let (s, _) = carte(ui, Color32::from_rgb(239, 68, 68), "🛡️ BOUCLIER ANTI-RAID ACTIF", "Le chat et l'épinglé sont masqués, l'écran de pause est affiché.", "Désactiver");
+                    if s { self.toggle_shield(); }
+                }
+                ActiveTool::Chrono => { self.render_debate_timer(ui); ui.add_space(6.0); }
+                ActiveTool::Urgences => { self.section_emergency_display(ui); ui.add_space(6.0); }
+                ActiveTool::Avertissement => { self.section_trigger_warning(ui); ui.add_space(6.0); }
+                ActiveTool::Video => { self.section_video(ui); ui.add_space(6.0); }
+                ActiveTool::Annonce => { self.section_annonce(ui); ui.add_space(6.0); }
+                ActiveTool::Presse => {
+                    let t = self.state.lock().map(|st| st.article.title.clone()).unwrap_or_default();
+                    let (s, o) = carte(ui, Color32::from_rgb(245, 158, 11), "📰 REVUE DE PRESSE AFFICHÉE", &t, "Masquer");
+                    if s { if let Ok(mut st) = self.state.lock() { st.article.visible = false; save_state_json(&st); } }
+                    if o { self.active_tab = TelecommandeTab::Contenus; }
+                }
+                ActiveTool::Epingle => {
+                    let t = self.state.lock().map(|st| format!("{} : {}", st.pinned_author, st.pinned_text)).unwrap_or_default();
+                    let (s, o) = carte(ui, Color32::from_rgb(250, 204, 21), "📌 QUESTION ÉPINGLÉE", &t, "Retirer");
+                    if s { if let Ok(mut st) = self.state.lock() { st.pinned_visible = false; save_state_json(&st); } }
+                    if o { self.active_tab = TelecommandeTab::Public; }
+                }
+                ActiveTool::Sondage => {
+                    let t = self
+                        .state
+                        .lock()
+                        .map(|st| {
+                            let p = &st.poll;
+                            format!("{}  —  !1 {} · !2 {} · !3 {} · !4 {}", p.question, p.votes1, p.votes2, p.votes3, p.votes4)
+                        })
+                        .unwrap_or_default();
+                    let (s, o) = carte(ui, Color32::from_rgb(59, 130, 246), "🗳️ SONDAGE OUVERT", &t, "Fermer le sondage");
+                    if s {
+                        if let Ok(mut st) = self.state.lock() {
+                            st.poll.active = false;
+                            st.song_vote.active = false;
+                            save_state_json(&st);
+                        }
+                    }
+                    if o { self.active_tab = TelecommandeTab::Public; }
+                }
+                ActiveTool::Jauge => {
+                    let t = self
+                        .state
+                        .lock()
+                        .map(|st| format!("{} / {} likes", st.like_goal.current_likes, st.like_goal.target_likes))
+                        .unwrap_or_default();
+                    let (s, o) = carte(ui, Color32::from_rgb(252, 165, 165), "🎯 JAUGE DE LIKES AFFICHÉE", &t, "Masquer");
+                    if s { if let Ok(mut st) = self.state.lock() { st.like_goal.active = false; save_state_json(&st); } }
+                    if o { self.active_tab = TelecommandeTab::Public; }
+                }
+                ActiveTool::Jukebox => {
+                    let (mode, n) = self.state.lock().map(|st| (st.song_mode.clone(), st.song_requests.len())).unwrap_or_default();
+                    let t = format!("{} · {} demande(s) en attente", if mode == "vote" { "Votes du chat" } else { "File d'attente" }, n);
+                    let (s, o) = carte(ui, Color32::from_rgb(167, 139, 250), "🎵 JUKEBOX DU CHAT", &t, "Couper");
+                    if s { if let Ok(mut st) = self.state.lock() { st.song_mode = "off".to_string(); save_state_json(&st); } }
+                    if o { self.active_tab = TelecommandeTab::Public; }
+                }
+                ActiveTool::Musique => {
+                    let t = self.state.lock().map(|st| format!("{} — {}", st.spotify.title, st.spotify.artist)).unwrap_or_default();
+                    let (s, o) = carte(ui, Color32::from_rgb(124, 58, 237), "🎶 LECTEUR MUSIQUE SUR LA SCÈNE", &t, "Masquer le lecteur");
+                    if s { if let Ok(mut st) = self.state.lock() { st.music_hud_visible = false; save_state_json(&st); } }
+                    if o { self.active_tab = TelecommandeTab::Contenus; }
+                }
+            }
+        }
+    }
+
     /// 🔴 Direct : ce qu'on touche pendant le live
     fn render_tab_direct(&mut self, ui: &mut egui::Ui) {
         self.render_debate_timer(ui);
@@ -6075,6 +6343,7 @@ impl eframe::App for TelecommandeApp {
                     .auto_shrink([false; 2])
                     .show(ui, |ui| {
                         match self.active_tab {
+                            TelecommandeTab::EnCours => self.render_tab_en_cours(ui),
                             TelecommandeTab::Direct => self.render_tab_direct(ui),
                             TelecommandeTab::Contenus => self.render_tab_contenus(ui),
                             TelecommandeTab::Public => self.render_tab_public(ui),

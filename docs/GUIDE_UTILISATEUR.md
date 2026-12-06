@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.7.1** : le nom et la version.
+- **LIVE RÉGIE v2.7.2** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -194,7 +194,7 @@ Pour être sûr d'avoir du français pendant le live, lance la vidéo dans la r�
 L'encart des sous-titres se **déplace et s'étire** comme les autres : le texte grandit avec sa largeur. Réglage **Taille** en plus. Les boutons lecture, pause et ±10 s de la régie marchent maintenant aussi pour les vidéos YouTube.
 - **Article** : onglet **🖼️ Contenus**, volet **Revue de presse**. Colle le lien, clique **🪄 Extraire**, puis ouvre la fenêtre dédiée.
 - **Sondage** : onglet **👥 Public**. Écris la question et les choix ; les spectateurs votent en tapant `!1`, `!2`, `!3` ou `!4`.
-- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce**. Écris ton message, et **F4** l'affiche ou le masque. Pour garder une annonce en mémoire, clique **💾 Garder cette annonce** : elle rejoint la liste en dessous. Chaque annonce gardée a un bouton **📢 Afficher** (la met dans l'encart et l'affiche sur le live), **📝 Charger** (la met dans l'encart sans l'afficher) et **🗑️** (la retire de la liste). L'annonce en cours est marquée **▶**.
+- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce**. Écris ton message, et **F4** l'affiche ou le masque. Pour avoir plusieurs annonces prêtes, utilise l'encadré **📚 MES ANNONCES EN MÉMOIRE** sous le texte : écris une annonce, clique **💾 Garder en mémoire**, puis **➕ Nouvelle annonce** (vide le texte et masque l'encart pendant que tu écris) et recommence. Les annonces gardées s'affichent dans la liste en dessous. Chaque annonce gardée a un bouton **📢 Afficher** (la met dans l'encart et l'affiche sur le live), **📝 Charger** (la met dans l'encart sans l'afficher) et **🗑️** (la retire de la liste). L'annonce en cours est marquée **▶**.
 
 ### Placer et redimensionner les encarts
 Directement sur la scène, ouverte dans le navigateur ou dans TikTok LIVE Studio :

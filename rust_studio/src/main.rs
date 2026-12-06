@@ -3948,33 +3948,63 @@ impl TelecommandeApp {
                         }
 
                         // Annonces gardées en mémoire
-                        ui.add_space(4.0);
+                        ui.add_space(6.0);
                         let saved = self.state.lock().map(|st| st.saved_annonces.clone()).unwrap_or_default();
-                        ui.horizontal_wrapped(|ui| {
-                            let can_save = !text.trim().is_empty() || (has_title && !title.trim().is_empty());
-                            if ui
-                                .add_enabled(can_save, egui::Button::new(RichText::new("💾 Garder cette annonce").strong()))
-                                .on_hover_text("Ajoute le titre et le texte actuels à la liste des annonces gardées")
-                                .clicked()
-                            {
-                                let item = SavedAnnonce { has_title, title: title.clone(), text: text.clone() };
-                                if let Ok(mut st) = self.state.lock() {
-                                    // Pas de doublon : une annonce identique n'est gardée qu'une fois
-                                    let exists = st.saved_annonces.iter().any(|a| {
-                                        a.has_title == item.has_title && a.title == item.title && a.text == item.text
-                                    });
-                                    if !exists {
-                                        st.saved_annonces.push(item);
-                                        save_state_json(&st);
+                        let already_saved = saved
+                            .iter()
+                            .any(|a| a.has_title == has_title && a.title == title && a.text == text);
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(28, 22, 44))
+                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(126, 34, 206)))
+                            .rounding(Rounding::same(6.0))
+                            .inner_margin(egui::Margin::same(8.0))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(format!("📚 MES ANNONCES EN MÉMOIRE ({})", saved.len()))
+                                        .strong()
+                                        .color(Color32::from_rgb(216, 180, 254)),
+                                );
+                                ui.horizontal_wrapped(|ui| {
+                                    let can_save = !text.trim().is_empty() || (has_title && !title.trim().is_empty());
+                                    let save_btn = egui::Button::new(
+                                        RichText::new("💾 Garder en mémoire").strong().color(Color32::WHITE),
+                                    )
+                                    .fill(Color32::from_rgb(126, 34, 206));
+                                    if ui
+                                        .add_enabled(can_save && !already_saved, save_btn)
+                                        .on_hover_text("Ajoute le titre et le texte actuels à la liste ci-dessous")
+                                        .clicked()
+                                    {
+                                        if let Ok(mut st) = self.state.lock() {
+                                            st.saved_annonces.push(SavedAnnonce { has_title, title: title.clone(), text: text.clone() });
+                                            save_state_json(&st);
+                                        }
                                     }
+                                    if ui
+                                        .button(RichText::new("➕ Nouvelle annonce").strong())
+                                        .on_hover_text("Vide le titre et le texte pour écrire une autre annonce, et masque l'encart pendant que tu écris (les annonces gardées restent dans la liste)")
+                                        .clicked()
+                                    {
+                                        title.clear();
+                                        text.clear();
+                                        box_vis = false;
+                                        changed = true;
+                                    }
+                                    if already_saved && !text.trim().is_empty() {
+                                        ui.label(RichText::new("✅ déjà en mémoire").size(11.0).color(Color32::from_rgb(74, 222, 128)));
+                                    }
+                                });
+                                if saved.is_empty() {
+                                    ui.label(
+                                        RichText::new(
+                                            "Aucune annonce gardée. Écris ton annonce au-dessus, clique « 💾 Garder en mémoire », \
+                                             puis « ➕ Nouvelle annonce » pour en écrire une autre. Elles s'affichent ici, prêtes à passer sur le live d'un clic.",
+                                        )
+                                        .size(11.0)
+                                        .color(Color32::GRAY),
+                                    );
                                 }
-                            }
-                            ui.label(
-                                RichText::new(format!("{} annonce(s) gardée(s)", saved.len()))
-                                    .size(11.0)
-                                    .color(Color32::GRAY),
-                            );
-                        });
+                            });
                         if !saved.is_empty() {
                             let mut load: Option<(usize, bool)> = None;
                             let mut delete: Option<usize> = None;

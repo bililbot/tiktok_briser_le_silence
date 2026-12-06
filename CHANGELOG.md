@@ -11,6 +11,13 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.7.2] — 2026-12-06
+
+### Améliorations
+- **Annonces en mémoire plus faciles à trouver.** Un encadré **📚 MES ANNONCES EN MÉMOIRE (n)** est toujours visible sous le texte de l'annonce, avec une explication tant qu'il est vide.
+  - Le bouton s'appelle maintenant **💾 Garder en mémoire** ; il indique « ✅ déjà en mémoire » quand l'annonce y est déjà.
+  - Nouveau bouton **➕ Nouvelle annonce** : vide le titre et le texte pour en écrire une autre, et masque l'encart pendant que tu écris.
+
 ## [2.7.1] — 2026-12-06
 
 ### Améliorations

@@ -163,6 +163,7 @@
         if (vw) vw.classList.toggle("audio-only", active && mode === "audio_subs");
 
         if (typeof window.updateVideoLayout === "function") window.updateVideoLayout(st);
+        if (typeof window.updateSpotifyLyrics === "function") window.updateSpotifyLyrics(st);
 
         videoTitle = (st.video_title || "").replace(/^🔴\s*(YOUTUBE\s*:\s*)?/i, "").trim();
         const listening = document.getElementById("subsListening");
@@ -312,6 +313,65 @@
         const v = document.getElementById("localVideoPlayer");
         if (v) v.addEventListener("ended", () => window.notifyVideoEnded("file"));
     });
+})();
+
+// ===== Encart « 🎤 Paroles Spotify » (2.15.0) =====
+// La régie capture la fenêtre de Spotify ; la scène demande l'image suivante à /spotify_frame.jpg?after=N
+// (la régie attend une image plus récente, au plus 600 ms, sinon répond 204). Rien ne tourne quand l'encart est masqué.
+(function () {
+    let want = false, looping = false, seq = 0, idle = 0, objUrl = null;
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    async function loop() {
+        if (looping) return;
+        looping = true;
+        while (want) {
+            try {
+                const r = await fetch(`http://127.0.0.1:8765/spotify_frame.jpg?after=${seq}&t=${Date.now()}`, { cache: "no-store" });
+                if (r.status === 200) {
+                    const s = Number(r.headers.get("X-Seq") || 0);
+                    const blob = await r.blob();
+                    const img = document.getElementById("lyricsImg");
+                    if (img) {
+                        const old = objUrl;
+                        objUrl = URL.createObjectURL(blob);
+                        img.src = objUrl;
+                        if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+                    }
+                    if (s) seq = s;
+                    idle = 0;
+                    showIfReady();
+                } else if (r.status === 204) {
+                    // Spotify n'envoie une image que quand l'affichage change. Après ~6 s sans rien,
+                    // on redemande la dernière image (utile si la régie a redémarré et recompté depuis 1).
+                    if (++idle >= 10) { seq = 0; idle = 0; }
+                } else {
+                    await sleep(1000);
+                }
+            } catch (e) {
+                await sleep(1000);
+            }
+        }
+        looping = false;
+    }
+
+    function showIfReady() {
+        const w = document.getElementById("lyricsWidget");
+        if (w) w.style.display = want && objUrl ? "block" : "none";
+    }
+
+    window.updateSpotifyLyrics = function (st) {
+        const w = document.getElementById("lyricsWidget");
+        if (!w) return;
+        want = !!st.spotify_lyrics_visible;
+        const card = document.getElementById("lyricsCard");
+        if (card) {
+            card.style.opacity = Math.max(20, Math.min(100, st.spotify_lyrics_opacity ?? 100)) / 100;
+            card.style.borderRadius = (st.spotify_lyrics_radius ?? 12) + "px";
+        }
+        if (want) loop();
+        showIfReady();
+    };
 })();
 
 // ===== Défilement du texte de l'annonce (bandeau ↔ ou générique ↕) =====

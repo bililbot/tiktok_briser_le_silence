@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio_spectrum;
+mod spotify_capture;
 mod stream_config;
 mod stream_engine;
 mod win_audio_media;
@@ -755,6 +756,23 @@ pub struct FullLiveState {
     /// Playlist YouTube en cours de lecture enchaînée (None : vidéo seule)
     #[serde(default)]
     pub yt_queue: Option<YtQueue>,
+    /// Encart « 🎤 Paroles Spotify » affiché (la capture de la fenêtre Spotify ne tourne que dans ce cas)
+    #[serde(default)]
+    pub spotify_lyrics_visible: bool,
+    /// Recadrage de la fenêtre Spotify, en % de chaque côté (0 à 45)
+    #[serde(default)]
+    pub spotify_crop_left: u32,
+    #[serde(default)]
+    pub spotify_crop_top: u32,
+    #[serde(default)]
+    pub spotify_crop_right: u32,
+    #[serde(default)]
+    pub spotify_crop_bottom: u32,
+    /// Opacité de l'encart (%) et arrondi des coins (px)
+    #[serde(default = "default_100")]
+    pub spotify_lyrics_opacity: u32,
+    #[serde(default = "default_12")]
+    pub spotify_lyrics_radius: u32,
     #[serde(default = "default_22")]
     pub custom_topic_font_size: u32,
     #[serde(default = "default_14")]
@@ -1306,6 +1324,7 @@ fn apply_hotkey(st: &mut FullLiveState, action: &str) {
         }
         "emergency" => st.emergency_visible = !st.emergency_visible,
         "annonce" => st.custom_box_visible = !st.custom_box_visible,
+        "paroles" => st.spotify_lyrics_visible = !st.spotify_lyrics_visible,
         "annonce1" | "annonce2" | "annonce3" | "annonce4" | "annonce5" => {
             let index = action[7..].parse::<usize>().unwrap_or(1) - 1;
             if index >= st.saved_annonces.len() {
@@ -1446,6 +1465,7 @@ fn push_thanks(st: &mut FullLiveState, kind: &str, author: String, gift: String,
 }
 fn default_22() -> u32 { 22 }
 fn default_100() -> u32 { 100 }
+fn default_12() -> u32 { 12 }
 fn default_spectrum_boost() -> u32 { 180 }
 fn default_video_display_mode() -> String { "video".to_string() }
 fn default_subtitles_lang() -> String { "fr".to_string() }
@@ -1904,6 +1924,13 @@ impl Default for FullLiveState {
             custom_box_saved_idx: None,
             custom_box_draft: None,
             yt_queue: None,
+            spotify_lyrics_visible: false,
+            spotify_crop_left: 0,
+            spotify_crop_top: 0,
+            spotify_crop_right: 0,
+            spotify_crop_bottom: 0,
+            spotify_lyrics_opacity: 100,
+            spotify_lyrics_radius: 12,
             custom_topic_font_size: 22,
             custom_sub_font_size: 14,
             article: ArticleState::default(),
@@ -2137,6 +2164,7 @@ enum ActiveTool {
     Jauge,
     Jukebox,
     Musique,
+    Paroles,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Serialize, Deserialize)]
@@ -2185,6 +2213,8 @@ struct TelecommandeApp {
     last_tiktok_check: Instant,
     /// Dernière annonce supprimée de la liste (position, annonce, moment) : annulable 10 s
     annonce_deleted: Option<(usize, SavedAnnonce, Instant)>,
+    /// Numéro de la dernière image de Spotify montrée en aperçu
+    spotify_preview_seq: u64,
 }
 
 /// Actions sur la liste des annonces gardées
@@ -2240,6 +2270,7 @@ impl TelecommandeApp {
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
             annonce_deleted: None,
+            spotify_preview_seq: 0,
         };
         if app.stream_cfg.launch_tiktok_with_regie && !app.tiktok_studio_open {
             launch_or_focus_tiktok_studio(&app.stream_cfg.tiktok_studio_path);
@@ -4487,6 +4518,122 @@ impl TelecommandeApp {
     }
 
     /// Musique détectée sur le PC (Spotify, YouTube, VLC…)
+    /// 🎤 Paroles Spotify : la fenêtre Paroles de Spotify, capturée et affichée dans un encart des scènes
+    fn section_spotify_lyrics(&mut self, ui: &mut egui::Ui) {
+        let (mut visible, mut crop, mut opacity, mut radius) = match self.state.lock() {
+            Ok(st) => (
+                st.spotify_lyrics_visible,
+                [st.spotify_crop_left, st.spotify_crop_top, st.spotify_crop_right, st.spotify_crop_bottom],
+                st.spotify_lyrics_opacity,
+                st.spotify_lyrics_radius,
+            ),
+            Err(_) => return,
+        };
+        let mut changed = false;
+        egui::Frame::none()
+            .fill(Color32::from_rgb(16, 28, 22))
+            .stroke(Stroke::new(1.2_f32, Color32::from_rgb(30, 215, 96)))
+            .rounding(Rounding::same(8.0))
+            .inner_margin(egui::Margin::same(12.0))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("🎤 PAROLES SPOTIFY (F6)").strong().size(13.5).color(Color32::from_rgb(134, 239, 172)));
+                    inline(ui, |ui| {
+                        let (txt, col) = if visible {
+                            ("👁️ AFFICHÉES (clic : masquer)", Color32::from_rgb(22, 163, 74))
+                        } else {
+                            ("👁️ AFFICHER SUR LE LIVE", Color32::from_rgb(75, 85, 99))
+                        };
+                        if ui.add(egui::Button::new(RichText::new(txt).strong().color(Color32::WHITE)).fill(col)).clicked() {
+                            visible = !visible;
+                            changed = true;
+                        }
+                    });
+                });
+                ui.label(
+                    RichText::new(
+                        "Affiche sur la scène la vue Paroles de Spotify, synchronisée par Spotify. Dans Spotify, ouvre la vue Paroles \
+                         et laisse la fenêtre ouverte (elle peut rester derrière les autres ; si elle est réduite, la régie la réaffiche).",
+                    )
+                    .size(11.0)
+                    .color(Color32::from_rgb(203, 213, 225)),
+                );
+                let status = spotify_capture::status();
+                if visible && !status.is_empty() {
+                    let col = if status.starts_with('✅') {
+                        Color32::from_rgb(74, 222, 128)
+                    } else if status.starts_with('⏳') {
+                        Color32::from_rgb(203, 213, 225)
+                    } else {
+                        Color32::from_rgb(251, 146, 60)
+                    };
+                    ui.label(RichText::new(status).size(11.5).strong().color(col));
+                }
+
+                // Aperçu de ce qui part sur le live, pour régler le recadrage
+                if visible {
+                    ui.ctx().request_repaint_after(Duration::from_millis(500));
+                    if let Some((seq, jpeg)) = spotify_capture::latest() {
+                        let uri = "bytes://spotify_lyrics_apercu.jpg";
+                        if seq != self.spotify_preview_seq {
+                            ui.ctx().forget_image(uri);
+                            self.spotify_preview_seq = seq;
+                        }
+                        ui.add(
+                            egui::Image::from_bytes(uri, jpeg.as_slice().to_vec())
+                                .max_width(ui.available_width().min(320.0))
+                                .max_height(220.0)
+                                .rounding(6.0),
+                        )
+                        .on_hover_text("Aperçu de l'encart (recadrage compris)");
+                    }
+                }
+
+                ui.add_space(4.0);
+                ui.label(RichText::new("✂️ Recadrage (garde seulement les paroles) :").strong().size(12.0).color(Color32::from_rgb(147, 197, 253)));
+                ui.horizontal_wrapped(|ui| {
+                    for (i, name) in ["Gauche", "Haut", "Droite", "Bas"].iter().enumerate() {
+                        ui.label(RichText::new(*name).size(11.5));
+                        if ui.add(egui::Slider::new(&mut crop[i], 0..=45).suffix(" %")).changed() {
+                            changed = true;
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Opacité :").size(11.5));
+                    if ui.add(egui::Slider::new(&mut opacity, 20..=100).suffix(" %")).changed() {
+                        changed = true;
+                    }
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Coins :").size(11.5));
+                    if ui.add(egui::Slider::new(&mut radius, 0..=40).suffix(" px")).changed() {
+                        changed = true;
+                    }
+                    if ui.small_button("↺ Recadrage à zéro").clicked() {
+                        crop = [0, 0, 0, 0];
+                        changed = true;
+                    }
+                });
+                ui.label(
+                    RichText::new("Place et redimensionne l'encart directement sur la scène, comme les autres. Il se cache pendant une vidéo en « vidéo seule ».")
+                        .size(10.5)
+                        .color(Color32::GRAY),
+                );
+            });
+        if changed {
+            if let Ok(mut st) = self.state.lock() {
+                st.spotify_lyrics_visible = visible;
+                st.spotify_crop_left = crop[0];
+                st.spotify_crop_top = crop[1];
+                st.spotify_crop_right = crop[2];
+                st.spotify_crop_bottom = crop[3];
+                st.spotify_lyrics_opacity = opacity;
+                st.spotify_lyrics_radius = radius;
+                save_state_json(&st);
+            }
+        }
+    }
+
     fn section_music_detected(&mut self, ui: &mut egui::Ui) {
 
         ui.add_space(6.0);
@@ -6829,6 +6976,7 @@ impl TelecommandeApp {
         if st.trigger_warning_visible { v.push(ActiveTool::Avertissement); }
         if st.video_active { v.push(ActiveTool::Video); }
         if st.custom_box_visible { v.push(ActiveTool::Annonce); }
+        if st.spotify_lyrics_visible { v.push(ActiveTool::Paroles); }
         if st.article.visible { v.push(ActiveTool::Presse); }
         if st.pinned_visible { v.push(ActiveTool::Epingle); }
         if st.poll.active { v.push(ActiveTool::Sondage); }
@@ -6898,6 +7046,7 @@ impl TelecommandeApp {
                 ActiveTool::Avertissement => { self.section_trigger_warning(ui); ui.add_space(6.0); }
                 ActiveTool::Video => { self.section_video(ui); ui.add_space(4.0); self.yt_queue_bar(ui); ui.add_space(6.0); }
                 ActiveTool::Annonce => { self.section_annonce(ui); ui.add_space(6.0); }
+                ActiveTool::Paroles => { self.section_spotify_lyrics(ui); ui.add_space(6.0); }
                 ActiveTool::Presse => {
                     let t = self.state.lock().map(|st| st.article.title.clone()).unwrap_or_default();
                     let (s, o) = carte(ui, Color32::from_rgb(245, 158, 11), "📰 REVUE DE PRESSE AFFICHÉE", &t, "Masquer");
@@ -6987,6 +7136,8 @@ impl TelecommandeApp {
             .show(ui, |ui| self.render_tab_articles(ui));
         ui.add_space(8.0);
         self.section_music_detected(ui);
+        ui.add_space(8.0);
+        self.section_spotify_lyrics(ui);
     }
 
     /// 👥 Public : chat, questions épinglées, sondages, jauge de likes, jukebox
@@ -7882,6 +8033,35 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             return;
         }
 
+        if url.starts_with("/spotify_frame.jpg") {
+            // Image suivante de la capture de Spotify (attend au plus 600 ms une image plus récente que ?after=N)
+            let after = url
+                .split("after=")
+                .nth(1)
+                .and_then(|s| s.split('&').next())
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(0);
+            match spotify_capture::wait_frame(after, Duration::from_millis(600)) {
+                Some((seq, jpeg)) => {
+                    let ct = Header::from_bytes(&b"Content-Type"[..], &b"image/jpeg"[..]).unwrap();
+                    let seq_h = Header::from_bytes(&b"X-Seq"[..], seq.to_string().as_bytes()).unwrap();
+                    let expose = Header::from_bytes(&b"Access-Control-Expose-Headers"[..], &b"X-Seq"[..]).unwrap();
+                    let _ = req.respond(
+                        Response::from_data(jpeg.as_slice().to_vec())
+                            .with_header(ct)
+                            .with_header(seq_h)
+                            .with_header(expose)
+                            .with_header(cors)
+                            .with_header(no_cache),
+                    );
+                }
+                None => {
+                    let _ = req.respond(Response::empty(204).with_header(cors).with_header(no_cache));
+                }
+            }
+            return;
+        }
+
         if url.starts_with("/video_ended") && req.method() == &tiny_http::Method::Post {
             // Une scène signale la fin de la vidéo : on la retire du live (les scènes reprennent leur disposition)
             let mut body = Vec::new();
@@ -8378,6 +8558,7 @@ fn main() -> eframe::Result<()> {
         run_http_server(state_http);
     });
     spawn_subtitles_watcher(Arc::clone(&state));
+    spotify_capture::spawn_supervisor(Arc::clone(&state));
 
     let state_media = Arc::clone(&state);
     thread::spawn(move || {

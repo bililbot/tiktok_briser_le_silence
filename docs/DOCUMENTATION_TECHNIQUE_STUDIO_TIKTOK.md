@@ -139,6 +139,15 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 >   - une « fin » reçue moins de 4 s après un changement de vidéo est ignorée, car elle vient encore de l'ancien lecteur.
 > - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_playlists -- --ignored --nocapture`.
 >
+> **Paroles Spotify (2.15.0, `src/spotify_capture.rs`)** : encart `lyricsWidget` qui montre la vue Paroles de la fenêtre Spotify.
+> - **Fenêtre** : `find_spotify_window()` parcourt les fenêtres visibles (`EnumWindows`) et garde celle dont le programme est `Spotify.exe` (`QueryFullProcessImageNameW`). Les très petites fenêtres sont écartées. Le titre de la fenêtre change à chaque morceau, d'où cette recherche par programme.
+> - **Capture** : un fil de surveillance (`spawn_supervisor`, toutes les 400 ms) lance FFmpeg seulement quand `spotify_lyrics_visible` est vrai, et le relance si le recadrage change ou si FFmpeg s'arrête. Graphe : `gfxcapture=hwnd=…:max_framerate=10`, `hwdownload`, `crop` en % de la fenêtre (`spotify_crop_*`, 0 à 45 %), `scale` à 960 px de large au plus, puis `-c:v mjpeg -q:v 4 -f mjpeg pipe:1`.
+> - **Images** : `read_jpegs()` découpe la sortie aux marqueurs FF D8 / FF D9. La dernière image est gardée dans `LATEST`, avec un numéro, et un `Condvar` réveille les demandes en attente. Windows n'envoie une image que quand l'affichage change.
+> - **Route** `/spotify_frame.jpg?after=N` : renvoie l'image suivante et l'en-tête `X-Seq` (exposé en CORS), après au plus 600 ms d'attente, sinon `204`. Les 8 fils HTTP supportent ces attentes.
+> - **Fenêtre réduite** : aucune image n'arrive. La régie appelle `stream_engine::unminimize` (au plus une fois par seconde pendant la capture).
+> - **Scènes** : `window.updateSpotifyLyrics(st)` dans `stage_subtitles.js` boucle sur la route tant que l'encart est voulu, et remplace l'`img` par un `blob:` URL. L'encart n'apparaît qu'après la première image. Après ~6 s sans image, il redemande depuis 0 (cas d'une régie redémarrée). `lyricsWidget` est dans `WIDGET_IDS` : mise en page enregistrée, et caché en « vidéo seule ».
+> - **Régie** : `section_spotify_lyrics()` (Contenus, et 🟢 En cours via `ActiveTool::Paroles`) affiche l'état (`spotify_capture::status()`), un aperçu (`bytes://spotify_lyrics_apercu.jpg`, oublié à chaque nouvelle image), le recadrage, l'opacité et les coins.
+>
 > **Moteur de diffusion (2.9.0, `src/stream_engine.rs`)** : YouTube seulement pour l'instant (`live_destinations`).
 > - **FFmpeg ≥ 8** est requis pour le filtre `gfxcapture` (Windows Graphics Capture). `detect_ffmpeg` cherche dans l'ordre : le dossier de la régie, le `PATH`, puis `imageio_ffmpeg` dans les dossiers Python. Il vérifie la présence de `gfxcapture` dans `-filters`.
 > - **Image** : `gfxcapture=hwnd=…` (avec recadrage `crop_*`) → `hwdownload,format=bgra` → `scale` (garde les proportions) → `pad` → `setsar=1` → `fps` → `nv12`. La fenêtre est trouvée par `find_visible_window`, sur son titre exact et visible : TikTok LIVE Studio crée des fenêtres cachées du même nom, que WGC refuse (`0x80070057`). Une fenêtre réduite ne donne aucune image. `unminimize` essaie `ShowWindow(SW_SHOWNOACTIVATE)`, puis `WM_SYSCOMMAND/SC_RESTORE`, car TikTok LIVE Studio (Electron) ignore `ShowWindow` venant d'un autre processus. `tick()` refait cette vérification chaque seconde pendant la diffusion.
@@ -264,6 +273,7 @@ Ils marchent même quand la régie est réduite ou n'a pas le focus.
 | **F2** | Épingle la dernière **question** du chat, ou retire l'épingle si une est affichée (inactif pendant le bouclier) |
 | **F3** | Affiche / masque les numéros d'urgence |
 | **F4** | Affiche / masque l'encart d'annonce libre (`custom_box_visible`) |
+| **F6** | Affiche / masque l'encart « 🎤 Paroles Spotify » (`spotify_lyrics_visible`) |
 | **Maj+F1 … Maj+F5** | Affiche / retire l'annonce 1 à 5 de `saved_annonces` (actions `annonce1` … `annonce5`, `toggle_saved_annonce`) |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche de `branches.json` (ordre réglable dans Réglages → Branches du live) |

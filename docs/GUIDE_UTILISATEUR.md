@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.14.0** : le nom et la version.
+- **LIVE RÉGIE v2.15.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -278,6 +278,22 @@ Un **bandeau** au-dessus du cadre dit toujours ce que tu as sous les yeux :
 
 Quand le texte défile, il garde la taille de police que tu as choisie. En mode générique, la zone visible est le reste de l'encart si tu lui as donné une hauteur sur la scène, sinon 4 lignes.
 
+### Les paroles Spotify sur le live
+
+Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met la **vue Paroles de Spotify** dans un encart de tes scènes 16:9 et 9:16. La ligne chantée suit la musique, puisque c'est Spotify qui l'affiche.
+
+1. Dans Spotify, lance le morceau et ouvre la vue **Paroles**.
+2. Dans la régie, clique **👁️ AFFICHER SUR LE LIVE**, ou appuie sur **F6**.
+3. Règle le **✂️ Recadrage** (gauche, haut, droite, bas, en %) pour ne garder que les paroles, sans les menus de Spotify. L'**aperçu** dans la régie montre ce qui part sur le live.
+4. Place et redimensionne l'encart directement sur la scène, comme les autres. Tu peux aussi régler son **opacité** et l'arrondi de ses **coins**.
+
+Bon à savoir :
+- La fenêtre Spotify doit rester **ouverte**. Elle peut être cachée derrière d'autres fenêtres. Si tu la réduis, la régie la réaffiche (sans lui donner le focus), car Windows ne peut pas capturer une fenêtre réduite.
+- C'est exactement ce que Spotify affiche qui passe sur le live, avec sa couleur de fond qui change à chaque morceau. Quand Spotify n'a pas de paroles, c'est son message « pas de paroles » qui s'affiche : masque l'encart.
+- La capture ne tourne que pendant que l'encart est affiché. Elle utilise FFmpeg, le même que pour le stream YouTube (onglet 📡 Stream).
+- L'encart se cache pendant une vidéo en mode « vidéo seule », et apparaît dans 🟢 En cours quand il est affiché.
+- ⚠️ Les paroles des autres artistes sont protégées par le droit d'auteur : les montrer sur un live public, c'est les diffuser. Pour tes propres textes, aucun problème.
+
 ### Placer et redimensionner les encarts
 Directement sur la scène, ouverte dans le navigateur ou dans TikTok LIVE Studio :
 - **glisse** un encart pour le déplacer ;
@@ -342,6 +358,7 @@ Ils fonctionnent même si la régie est réduite ou si tu es dans une autre fen�
 | **F2** | Épingler / retirer la dernière question |
 | **F3** | Afficher / masquer les numéros d'urgence |
 | **F4** | Afficher / masquer l'encart d'annonce |
+| **F6** | Afficher / masquer les paroles Spotify |
 | **Maj+F1 … Maj+F5** | Afficher / retirer l'annonce 1 à 5 de ta liste |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche |

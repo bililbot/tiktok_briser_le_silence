@@ -11,6 +11,16 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.15.0] — 2026-12-07
+
+### Nouveautés
+- **🎤 Paroles Spotify** (onglet 🖼️ Contenus, et 🟢 En cours quand il est affiché) : la vue Paroles de Spotify apparaît dans un encart des scènes 16:9 et 9:16. La ligne chantée suit la musique, puisque c'est Spotify qui l'affiche.
+  - **👁️ Afficher sur le live** ou **F6** ;
+  - **✂️ Recadrage** en % pour ne garder que les paroles, avec un **aperçu** dans la régie ;
+  - **opacité** et **coins arrondis** ;
+  - l'encart se place et se redimensionne sur la scène comme les autres, et se cache pendant une vidéo en « vidéo seule ».
+- La capture (FFmpeg, comme le stream YouTube) ne tourne que pendant que l'encart est affiché. Spotify peut rester derrière les autres fenêtres. S'il est réduit, la régie le réaffiche sans lui donner le focus.
+
 ## [2.14.0] — 2026-12-07
 
 ### Nouveautés

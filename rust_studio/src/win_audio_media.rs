@@ -18,7 +18,7 @@ use windows::{
         System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
         UI::Input::KeyboardAndMouse::{
             keybd_event, GetAsyncKeyState, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_F1, VK_F10, VK_F11, VK_F12, VK_F2,
-            VK_F3, VK_F4, VK_F5, VK_F8, VK_F9, VK_SHIFT,
+            VK_F3, VK_F4, VK_F5, VK_F6, VK_F8, VK_F9, VK_SHIFT,
             VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
         },
     },
@@ -325,11 +325,12 @@ pub fn trigger_media_prev() {
 }
 
 /// Raccourcis globaux de la régie : touche → action
-pub const GLOBAL_HOTKEYS: [(VIRTUAL_KEY, &str); 9] = [
+pub const GLOBAL_HOTKEYS: [(VIRTUAL_KEY, &str); 10] = [
     (VK_F1, "alerte"),
     (VK_F2, "pin_question"),
     (VK_F3, "emergency"),
     (VK_F4, "annonce"),
+    (VK_F6, "paroles"),
     (VK_F8, "shield"),
     // F9–F11 : 1re, 2e et 3e branche de branches.json (dans l'ordre choisi en Préférences)
     (VK_F9, "branch1"),

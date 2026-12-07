@@ -758,6 +758,17 @@
             width: fit-content;
         }
 
+        /* 11. PAROLES SPOTIFY (capture de la fenêtre Spotify) */
+        #lyricsWidget {
+            left: 5%;
+            top: 52%;
+            width: 90%;
+            z-index: 27;
+        }
+        .lyrics-card { width: 100%; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); }
+        .lyrics-card img { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
+        #lyricsWidget[style*="height"] .lyrics-card { height: 100%; }
+        #lyricsWidget[style*="height"] .lyrics-card img { height: 100%; object-fit: contain; }
         #songVoteWidget {
             left: 5%;
             top: 22%;
@@ -1032,6 +1043,14 @@
             <div class="resize-handle handle-s" data-target="songVoteWidget" data-dir="s" title="Hauteur (Haut / Bas)"></div>
             <div class="resize-handle handle-w" data-target="songVoteWidget" data-dir="w" title="Largeur (Gauche / Droite)"></div>
         </div>
+        <!-- WIDGET 11 : PAROLES SPOTIFY (fenêtre Paroles de Spotify capturée par la régie, 2.15.0) -->
+        <div class="draggable-widget" id="lyricsWidget" style="display:none;">
+            <div id="lyricsCard" class="lyrics-card"><img id="lyricsImg" alt="" draggable="false"></div>
+            <div class="resize-handle handle-se" data-target="lyricsWidget" data-dir="se" title="Diagonale (Largeur & Hauteur)"></div>
+            <div class="resize-handle handle-e" data-target="lyricsWidget" data-dir="e" title="Largeur (Droite / Gauche)"></div>
+            <div class="resize-handle handle-s" data-target="lyricsWidget" data-dir="s" title="Hauteur (Haut / Bas)"></div>
+            <div class="resize-handle handle-w" data-target="lyricsWidget" data-dir="w" title="Largeur (Gauche / Droite)"></div>
+        </div>
                 <!-- WIDGET 10 : JAUGE D'OBJECTIF DE TAPOTEMENTS / LIKES -->
         <div class="draggable-widget" id="likeGoalWidget" style="display:none; width:360px; z-index:92;">
             <div style="background:rgba(15,23,42,0.92); border:2px solid #ef4444; border-radius:10px; padding:10px 14px; box-shadow:0 6px 20px rgba(0,0,0,0.6);">
@@ -1070,7 +1089,7 @@
     </div>
 
     <script>
-        const WIDGET_IDS = ["emergencyWidget", "musicWidget", "videoWidget", "subtitleWidget", "articleWidget", "footerWidget", "twWidget", "pinnedCommentWidget", "customBoxWidget", "songVoteWidget", "likeGoalWidget"];
+        const WIDGET_IDS = ["emergencyWidget", "musicWidget", "videoWidget", "subtitleWidget", "articleWidget", "footerWidget", "twWidget", "pinnedCommentWidget", "customBoxWidget", "songVoteWidget", "likeGoalWidget", "lyricsWidget"];
         let activeDragEl = null;
         let activeResizeEl = null;
         let startX = 0, startY = 0, startLeft = 0, startTop = 0, startWidth = 0;

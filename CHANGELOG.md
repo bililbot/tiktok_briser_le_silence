@@ -11,6 +11,20 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.8.0] — 2026-12-07
+
+### Nouveautés
+- **Bouton « 🚀 Lancer TikTok Studio »** dans la barre du haut : ouvre TikTok LIVE Studio. S'il est déjà ouvert, le bouton devient « 🎬 TikTok Studio » et ramène sa fenêtre au premier plan (en la réaffichant si elle était réduite).
+- **Nouvel onglet « 📡 Stream »** pour configurer tout ce qui touche au stream :
+  - **TikTok LIVE Studio** : chemin du programme (détecté tout seul, modifiable avec « Parcourir ») et option pour l'ouvrir en même temps que la régie ;
+  - **Multistream** : tes plateformes (Kick, Facebook, YouTube, Twitch ou autre), chacune avec son serveur et sa clé de stream. Les clés sont masquées à l'écran, et l'endroit où les trouver est indiqué pour chaque plateforme ;
+  - **Image et son** : image capturée, mise en page, définition, images par seconde, débits, encodeur, micro et son du PC, avec une estimation du débit d'envoi nécessaire ;
+  - **FFmpeg** : emplacement du moteur de diffusion.
+  - La diffusion vers les autres plateformes arrive dans une prochaine version : cet onglet sert à tout préparer.
+
+### Confidentialité
+- Les réglages du stream, dont les clés, sont rangés dans `stream_config.json`, sur ton PC uniquement. Ce fichier est ignoré par Git, et les clés ne passent jamais par les scènes.
+
 ## [2.7.3] — 2026-12-06
 
 ### Améliorations

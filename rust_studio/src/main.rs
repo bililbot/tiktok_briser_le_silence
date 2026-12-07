@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio_spectrum;
+mod stream_config;
 mod win_audio_media;
+
+use stream_config::{launch_or_focus_tiktok_studio, tiktok_studio_window, StreamConfig, StreamTabUi};
 
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Rounding, Stroke};
 use serde::{Deserialize, Serialize};
@@ -1659,6 +1662,7 @@ enum TelecommandeTab {
     Contenus, // ce qu'on montre : vidéo, annonce, presse, musique
     Public,   // chat, questions, sondages, jauge, jukebox
     Bilan,    // demandes d'aide, journal du live
+    Stream,   // TikTok LIVE Studio, multistream : plateformes, clés, image et son
     Reglages, // branches, scènes, sécurité, remerciements, comptes, avancé
 }
 
@@ -1684,6 +1688,10 @@ struct TelecommandeApp {
     branches_draft: Option<Vec<BranchConfig>>,
     stage_minimized: bool,
     last_stage_check: Instant,
+    stream_cfg: StreamConfig,
+    stream_ui: StreamTabUi,
+    tiktok_studio_open: bool,
+    last_tiktok_check: Instant,
 }
 
 impl TelecommandeApp {
@@ -1713,7 +1721,14 @@ impl TelecommandeApp {
             branches_draft: None,
             stage_minimized: false,
             last_stage_check: Instant::now(),
+            stream_cfg: StreamConfig::load(),
+            stream_ui: StreamTabUi::default(),
+            tiktok_studio_open: tiktok_studio_window().is_some(),
+            last_tiktok_check: Instant::now(),
         };
+        if app.stream_cfg.launch_tiktok_with_regie && !app.tiktok_studio_open {
+            launch_or_focus_tiktok_studio(&app.stream_cfg.tiktok_studio_path);
+        }
         app.load_library();
         app.load_emergency_numbers();
         app.load_bot_config();
@@ -2610,6 +2625,23 @@ impl TelecommandeApp {
                 }
             }
 
+            // Lancer TikTok LIVE Studio (ou le ramener devant s'il est déjà ouvert)
+            if self.last_tiktok_check.elapsed() > Duration::from_millis(1500) {
+                self.tiktok_studio_open = tiktok_studio_window().is_some();
+                self.last_tiktok_check = Instant::now();
+            }
+            let studio_open = self.tiktok_studio_open;
+            let (studio_txt, studio_tip) = if studio_open {
+                ("🎬 TikTok Studio", "TikTok LIVE Studio est ouvert : clic pour l'afficher au premier plan")
+            } else {
+                ("🚀 Lancer TikTok Studio", "Ouvre TikTok LIVE Studio")
+            };
+            let studio_btn = egui::Button::new(RichText::new(studio_txt).strong().size(11.0).color(Color32::WHITE))
+                .fill(if studio_open { Color32::from_rgb(40, 40, 48) } else { Color32::from_rgb(190, 24, 93) });
+            if ui.add(studio_btn).on_hover_text(studio_tip).clicked() {
+                launch_or_focus_tiktok_studio(&self.stream_cfg.tiktok_studio_path);
+            }
+
             inline(ui, |ui| {
                 // Bouton Mode Mini
                 if ui
@@ -2842,11 +2874,12 @@ impl TelecommandeApp {
             (TelecommandeTab::Contenus, "🖼️ Contenus", Color32::from_rgb(234, 88, 12)),
             (TelecommandeTab::Public, "👥 Public", Color32::from_rgb(59, 130, 246)),
             (TelecommandeTab::Bilan, "📝 Bilan", Color32::from_rgb(16, 185, 129)),
+            (TelecommandeTab::Stream, "📡 Stream", Color32::from_rgb(190, 24, 93)),
             (TelecommandeTab::Reglages, "⚙️ Réglages", Color32::from_rgb(107, 114, 128)),
         ];
         let gap = ui.spacing().item_spacing.x;
-        // 6 onglets sur une ligne si la fenêtre est large, sinon 2 lignes de 3
-        let per_row = if (ui.available_width() - gap * 5.0) / 6.0 >= 110.0 { 6.0 } else { 3.0 };
+        // 7 onglets sur une ligne si la fenêtre est large, sinon 2 lignes (4 + 3)
+        let per_row = if (ui.available_width() - gap * 6.0) / 7.0 >= 100.0 { 7.0 } else { 4.0 };
         let tab_w = ((ui.available_width() - gap * (per_row - 1.0)) / per_row).floor();
         ui.horizontal_wrapped(|ui| {
             for (tab, label, active_col) in tabs {
@@ -6427,6 +6460,7 @@ impl eframe::App for TelecommandeApp {
                             TelecommandeTab::Contenus => self.render_tab_contenus(ui),
                             TelecommandeTab::Public => self.render_tab_public(ui),
                             TelecommandeTab::Bilan => self.render_tab_bilan(ui),
+                            TelecommandeTab::Stream => stream_config::render_tab_stream(ui, &mut self.stream_cfg, &mut self.stream_ui),
                             TelecommandeTab::Reglages => self.render_tab_reglages(ui),
                         }
                     });

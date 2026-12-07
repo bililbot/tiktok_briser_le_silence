@@ -100,7 +100,7 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 - **sélecteur unique des branches** (généré depuis `branches.json`) ;
 - bascules urgences / TW / vidéo / jukebox.
 
-**6 onglets** (`render_tab_selector`), rangés selon le moment d'utilisation. Chaque onglet est **composé de fonctions de section** ; la configuration est regroupée dans Réglages.
+**7 onglets** (`render_tab_selector`), rangés selon le moment d'utilisation. Chaque onglet est **composé de fonctions de section** ; la configuration est regroupée dans Réglages.
 
 | Onglet | Fonction | Sections affichées |
 | :--- | :--- | :--- |
@@ -109,11 +109,13 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 | **🖼️ Contenus** | `render_tab_contenus` | `section_video`, volet `render_tab_youtube` (préréglages), `section_annonce`, volet `render_tab_articles`, `section_music_detected` |
 | **👥 Public** | `render_tab_public` | `render_tab_chat` (chat, épinglés, jukebox), `render_tab_sondages` (jauge, sondage) |
 | **📝 Bilan** | `render_tab_bilan` | `render_help_alerts`, `render_journal_controls` |
+| **📡 Stream** (2.8.0) | `stream_config::render_tab_stream` | Module `src/stream_config.rs`. `StreamConfig` est lu et écrit dans `stream_config.json` (ignoré par Git), **hors de `FullLiveState`** : les clés ne passent donc jamais par `live_state.json` ni par `/state`. Sections : TikTok LIVE Studio (chemin, détection, lancement avec la régie), plateformes (`StreamDestination` : plateforme, nom, serveur RTMP(S), clé masquée par `TextEdit::password`), image et son (source, mise en page, définition, i/s, débits, encodeur, micro / son du PC, débit d'envoi estimé), FFmpeg (chemin). Enregistrement à chaque modification. La diffusion n'est pas encore branchée |
 | **⚙️ Réglages** | `render_tab_reglages` | volets repliables : `render_branch_editor`, `render_stage_layout_controls`, Sécurité (`section_emergency_display` + `section_trigger_warning`), `render_thanks_controls`, `render_tab_preferences` (comptes, auto-tappeur) |
 
 > ℹ️ Fenêtre étroite (2.7.1) : toutes les rangées utilisent `ui.horizontal_wrapped`, et les anciens blocs `right_to_left` passent par `inline()`, qui ajoute les widgets à la suite dans la rangée. Onglets, boutons rapides et branches calculent combien de boutons tiennent par ligne : 6 ou 3 pour les onglets et les boutons rapides, 4 ou 2 pour les branches.
 > ℹ️ En 2.2.0, les anciens onglets Régie et Bannières ont été découpés en fonctions `section_*` (code déplacé tel quel). L'encart d'annonce, qui existait en double, a été supprimé de l'ancien onglet Régie.
 > Barre du haut : voyant **● / ○ Chat** (`chat_status` contient « 🟢 ») et badge **🆘 N** (demandes non traitées, clic → Bilan).
+> Bouton **🚀 Lancer TikTok Studio / 🎬 TikTok Studio** (2.8.0) : `stream_config::launch_or_focus_tiktok_studio`. Si une fenêtre de titre exact « TikTok LIVE Studio » existe (`FindWindowW`, vérifié toutes les 1,5 s), elle est réaffichée et passée au premier plan. Sinon, la régie lance le chemin choisi dans l'onglet Stream, puis le `TikTok LIVE Studio Launcher.exe` détecté dans Program Files, puis le raccourci du menu Démarrer. Les onglets passent à 7 par ligne si chacun a au moins 100 px, sinon 4 + 3.
 > La configuration du bot et celle des numéros d'urgence s'ouvrent dans des fenêtres séparées (`bot_config.json`, `emergency_numbers.json`).
 
 ---

@@ -91,10 +91,11 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.7.3** : le nom et la version.
+- **LIVE RÉGIE v2.8.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
+- **🚀 Lancer TikTok Studio** (rose) : ouvre TikTok LIVE Studio. Quand il est déjà ouvert, le bouton devient **🎬 TikTok Studio** (gris) et un clic ramène sa fenêtre devant.
 - **Format** : bascule entre les scènes 9:16 et 16:9.
 - **Mode Mini** : une petite fenêtre avec l'essentiel, à garder dans un coin de l'écran.
 - **Fermer la régie** (la croix de la fenêtre) ferme aussi toutes les fenêtres qu'elle a ouvertes : la scène, la revue de presse, les numéros d'urgence et la boîte à musique. Tes autres fenêtres de navigateur ne sont pas touchées.
@@ -113,6 +114,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 | **🖼️ Contenus** | Ce que tu montres : vidéo (YouTube ou fichiers), annonce, revue de presse, musique en cours |
 | **👥 Public** | Ton public : chat et questions épinglées, jukebox, sondages, jauge de likes |
 | **📝 Bilan** | Demandes d'aide à recontacter, journal du live |
+| **📡 Stream** | La configuration du stream : où se trouve TikTok LIVE Studio (et s'il doit s'ouvrir avec la régie), tes plateformes de multistream (Kick, Facebook, YouTube, Twitch…) avec leur serveur et leur clé, l'image et le son à envoyer, et le moteur FFmpeg. La diffusion elle-même arrive dans une prochaine version : pour l'instant, cet onglet sert à tout préparer |
 | **⚙️ Réglages** | Tout ce qui se configure une fois : branches, mise en page des scènes, sécurité (numéros d'urgence, avertissement), remerciements, comptes TikTok, auto-tappeur |
 
 > 💡 Dans **🟢 En cours**, l'annonce, la vidéo, le chrono, les numéros d'urgence et l'avertissement s'affichent en entier, utilisables directement. Les autres outils ont une carte avec un bouton pour les arrêter et un bouton **↗ Ouvrir l'outil** qui t'emmène à l'outil complet.
@@ -302,4 +304,5 @@ Onglet **🔴 Direct** → bloc **Sons & jingles** → **➕ Ajouter Jingle**, e
 
 - Les scènes et la régie ne fonctionnent **que sur ton PC** (adresse `127.0.0.1`).
 - Les **demandes d'aide** et le **journal** ne sont jamais affichés sur le live, ni envoyés sur GitHub.
+- Tes **clés de stream** (onglet 📡 Stream) sont rangées dans `stream_config.json`, sur ton PC uniquement : elles ne sont ni envoyées sur GitHub, ni lisibles par les scènes. Elles sont masquées à l'écran (bouton 👁 Voir pour les afficher) : pense à ne pas les montrer en live.
 - L'auto-tappeur (⚙️ Réglages → Comptes TikTok et auto-tappeur) automatise des tapotements : c'est **contraire aux règles de TikTok**, et ton compte peut être restreint si tu t'en sers.

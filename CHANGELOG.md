@@ -11,6 +11,27 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.10.0] — 2026-12-07
+
+### Nouveautés
+- **📺 Mes chaînes YouTube** (onglet 🖼️ Contenus, sous le bloc Vidéo) :
+  - ajoute une chaîne avec son @pseudo, son nom ou son adresse ;
+  - ses vidéos s'affichent en liste, avec miniature, titre et date ;
+  - **▶ Sur le live** lance une vidéo sur la scène ; **📋 Charger** la prépare sans l'afficher ;
+  - une **recherche** fonctionne dans toutes les chaînes, et la **⭐** met une vidéo dans tes favoris ;
+  - les listes s'actualisent à l'ouverture de la régie ou avec 🔄. Les nouvelles vidéos s'ajoutent aux anciennes, jusqu'à 60 par chaîne.
+  - Les vidéos viennent du flux public de YouTube : pas de compte ni de clé à créer, rien à installer.
+- **🎞️ Pendant la vidéo** (dans le bloc Vidéo) :
+  - les scènes passent à une **disposition spéciale** le temps de la vidéo, par défaut la vidéo en grand au centre ;
+  - **quand la vidéo s'arrête ou se termine, chaque encart reprend sa place d'avant** ;
+  - déplace les encarts sur la scène pendant une vidéo : la régie retient cette disposition pour les vidéos suivantes. Le bouton « ↺ Disposition vidéo par défaut » l'oublie ;
+  - tu peux cocher des encarts à **masquer pendant la vidéo** (annonce, question épinglée, presse, lecteur musique…) : ils réapparaissent après ;
+  - **une vidéo terminée est retirée du live toute seule**, YouTube ou fichier, sauf si « Boucle » est cochée.
+- La vidéo YouTube lancée depuis la liste affiche son vrai titre sur la scène.
+
+### Corrections
+- Les images s'affichent dans la régie. Elles ne se chargeaient pas, ce qui empêchait aussi l'aperçu de la capture de l'onglet 📡 Stream (2.9.0).
+
 ## [2.9.0] — 2026-12-07
 
 ### Nouveautés

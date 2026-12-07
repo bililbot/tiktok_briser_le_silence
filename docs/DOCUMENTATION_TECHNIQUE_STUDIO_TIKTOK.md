@@ -112,6 +112,13 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 | **📡 Stream** (2.8.0) | `stream_config::render_tab_stream` | Module `src/stream_config.rs`. `StreamConfig` est lu et écrit dans `stream_config.json` (ignoré par Git), **hors de `FullLiveState`** : les clés ne passent donc jamais par `live_state.json` ni par `/state`. Sections : TikTok LIVE Studio (chemin, détection, lancement avec la régie), plateformes (`StreamDestination` : plateforme, nom, serveur RTMP(S), clé masquée par `TextEdit::password`), image et son (source, mise en page, définition, i/s, débits, encodeur, micro / son du PC, débit d'envoi estimé), FFmpeg (chemin). Enregistrement à chaque modification. Diffusion : voir « Moteur de diffusion (2.9.0) » ci-dessous |
 | **⚙️ Réglages** | `render_tab_reglages` | volets repliables : `render_branch_editor`, `render_stage_layout_controls`, Sécurité (`section_emergency_display` + `section_trigger_warning`), `render_thanks_controls`, `render_tab_preferences` (comptes, auto-tappeur) |
 
+> **Chaînes YouTube (2.10.0, `src/yt_channels.rs`)** : bloc affiché dans Contenus par `section_yt_channels`.
+> - Pour retrouver l'identifiant d'une chaîne (`resolve_channel_id`), la régie lit la page `youtube.com/@pseudo` (avec le cookie `SOCS=CAI`, le refus du bandeau de consentement européen) et y prend `"externalId":"UC…"`, ou le lien `channel/UC…`.
+> - Les vidéos viennent du flux Atom `feeds/videos.xml?channel_id=` (15 dernières), lu avec `ureq` et `roxmltree`. Elles sont fusionnées avec celles déjà connues : 60 par chaîne au plus, triées par date.
+> - Les requêtes tournent dans des fils d'arrière-plan, qui renvoient leurs résultats par une boîte (`inbox`) lue à chaque image. Au démarrage, les chaînes non actualisées depuis 30 min sont actualisées.
+> - Les données sont rangées dans `youtube_chaines.json`, ignoré par Git. Les miniatures `i.ytimg.com/vi/<id>/mqdefault.jpg` sont chargées par le chargeur d'images d'egui_extras (`install_image_loaders`, ajouté en 2.10.0 : avant, aucune image ne s'affichait dans la régie).
+> - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_resolve -- --ignored --nocapture`.
+>
 > **Moteur de diffusion (2.9.0, `src/stream_engine.rs`)** : YouTube seulement pour l'instant (`live_destinations`).
 > - **FFmpeg ≥ 8** est requis pour le filtre `gfxcapture` (Windows Graphics Capture). `detect_ffmpeg` cherche dans l'ordre : le dossier de la régie, le `PATH`, puis `imageio_ffmpeg` dans les dossiers Python. Il vérifie la présence de `gfxcapture` dans `-filters`.
 > - **Image** : `gfxcapture=hwnd=…` (avec recadrage `crop_*`) → `hwdownload,format=bgra` → `scale` (garde les proportions) → `pad` → `setsar=1` → `fps` → `nv12`. La fenêtre est trouvée par `find_visible_window`, sur son titre exact et visible : TikTok LIVE Studio crée des fenêtres cachées du même nom, que WGC refuse (`0x80070057`). Une fenêtre réduite ne donne aucune image. `unminimize` essaie `ShowWindow(SW_SHOWNOACTIVATE)`, puis `WM_SYSCOMMAND/SC_RESTORE`, car TikTok LIVE Studio (Electron) ignore `ShowWindow` venant d'un autre processus. `tick()` refait cette vérification chaque seconde pendant la diffusion.
@@ -214,6 +221,13 @@ Le lecteur YouTube des overlays (`stage_solution_b.html` et `stage_16_9.html`) :
   * position de lecture : `localVideoPlayer.currentTime`, ou pour YouTube les messages `infoDelivery` (`currentTime`, `playerState`) de l'iframe, obtenus en lui envoyant `{"event":"listening"}` (renvoyé tant qu'aucun message n'arrive depuis 3 s) et extrapolés entre deux messages ;
   * affichage toutes les 120 ms, recherche dichotomique de la ligne ; entre deux phrases l'encart s'efface (`.idle`), sauf en mode `audio_subs` où « 🔊 En écoute : titre » reste affiché ;
   * expose `ytCommand()`, `ytIsPlaying()`, `ytCurrentTime()` aux scènes ;
+  * **disposition pendant la vidéo (2.10.0)** : `updateVideoLayout(st)` est appelé depuis `updateSubtitles`.
+    * Au début de la vidéo (`video_active` passe à vrai, si `video_auto_layout`), il photographie le style en ligne (`left/top/width/height/bottom/right`) de chaque encart de `WIDGET_IDS`, puis applique `stage_layouts["<format>_video"]`, ou à défaut la vidéo en grand.
+    * À la fin, il remet la photographie telle quelle.
+    * Pendant la vidéo, `saveLayout()` de la scène délègue à `saveVideoLayout()`, qui envoie `/layout_save` avec le format `16_9_video` ou `9_16_video` ; la disposition normale n'est pas touchée.
+    * `video_layout_reset_id` remet la disposition par défaut pendant la vidéo.
+    * `video_hide_during` ajoute la classe `.vl-hidden` (`visibility: hidden`) aux encarts cochés, et seulement pendant la vidéo.
+  * **fin de vidéo** : état YouTube 0 (`onStateChange` ou `infoDelivery.playerState`), ou évènement `ended` du lecteur local. `notifyVideoEnded` envoie une seule fois par vidéo `POST /video_ended {key}`, avec `key` = `yt:<id>` ou `file:<chemin>`, et rien en boucle. La régie ne retire la vidéo (`video_active = false`) que si `video_stop_at_end` est vrai et que `key` correspond à la vidéo encore à l'antenne : les deux scènes peuvent envoyer la même fin sans effet de bord ;
   * gère aussi, via `applySceneBars()`, l'affichage du lecteur musique (`#musicWidget`, état `music_hud_visible`) et de la barre du bas (`#footerWidget`, `footer_visible`), boutons « Lecteur » et « Barre » de la régie (2.5.0). Ils ne sont réappliqués que quand la régie change d'avis (ou après `resetWidgetPositions()` via `resetSceneBars()`), pour laisser marcher le bouton « Barre Bas » de la scène.
 
 ---

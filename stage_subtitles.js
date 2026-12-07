@@ -49,7 +49,12 @@
         if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(ev.origin)) return;
         let d = ev.data;
         if (typeof d === "string") { try { d = JSON.parse(d); } catch (e) { return; } }
-        if (!d || !d.info) return;
+        if (!d) return;
+        // Fin de la vidéo YouTube (état 0) : la régie peut la retirer du live
+        if ((d.event === "onStateChange" && d.info === 0) || (d.info && d.info.playerState === 0)) {
+            if (typeof window.notifyVideoEnded === "function") window.notifyVideoEnded("youtube");
+        }
+        if (!d.info) return;
         ytLastMsg = performance.now();
         if (typeof d.info.currentTime === "number") { ytTime = d.info.currentTime; ytTimeAt = performance.now(); }
         if (typeof d.info.playerState === "number") {
@@ -153,7 +158,9 @@
         const vw = document.getElementById("videoWidget");
         if (vw) vw.classList.toggle("audio-only", active && mode === "audio_subs");
 
-        videoTitle = (st.video_title || "").replace(/^🔴\s*YOUTUBE\s*:\s*/i, "").trim();
+        if (typeof window.updateVideoLayout === "function") window.updateVideoLayout(st);
+
+        videoTitle = (st.video_title || "").replace(/^🔴\s*(YOUTUBE\s*:\s*)?/i, "").trim();
         const listening = document.getElementById("subsListening");
         if (listening) {
             const on = active && mode === "audio_subs";
@@ -161,4 +168,127 @@
             if (on) listening.textContent = "🔊 En écoute" + (videoTitle && !/^[\w-]{11}$/.test(videoTitle) ? " : " + videoTitle : "");
         }
     };
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Disposition pendant la vidéo (2.10.0)
+    // - Quand une vidéo passe sur le live, la scène note la position de chaque encart puis applique
+    //   la « disposition vidéo » : celle enregistrée par la régie (stage_layouts["<format>_video"]),
+    //   sinon la vidéo en grand. Quand la vidéo s'arrête ou se termine, chaque encart reprend sa place.
+    // - Pendant la vidéo, déplacer un encart enregistre la disposition vidéo (pas la disposition normale).
+    // - Les encarts cochés dans la régie (`video_hide_during`) sont masqués le temps de la vidéo.
+    // - Fin de vidéo (YouTube ou fichier) : signalée à la régie par /video_ended.
+    // ─────────────────────────────────────────────────────────────────────────────
+    const vlCss = document.createElement("style");
+    vlCss.textContent = `.vl-hidden { visibility: hidden !important; }`;
+    document.head.appendChild(vlCss);
+
+    const VL_PROPS = ["left", "top", "width", "height", "bottom", "right"];
+    let vlActive = false, vlSnapshot = null, vlResetId = null;
+    let vlVideoKey = "", vlEndedSent = "", vlLoop = false;
+
+    function vlFormat() { return (typeof STAGE_FORMAT !== "undefined" ? STAGE_FORMAT : "16_9") + "_video"; }
+    function vlIds() { return typeof WIDGET_IDS !== "undefined" ? WIDGET_IDS : []; }
+
+    function vlTakeSnapshot() {
+        const s = {};
+        vlIds().forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            s[id] = {};
+            VL_PROPS.forEach(p => { s[id][p] = el.style[p]; });
+        });
+        return s;
+    }
+    function vlRestore(s) {
+        Object.keys(s || {}).forEach(id => {
+            const el = document.getElementById(id);
+            if (el) VL_PROPS.forEach(p => { el.style[p] = s[id][p]; });
+        });
+    }
+    function vlDefault() {
+        // Vidéo en grand, au centre ; les autres encarts gardent leur place
+        return /9:16/.test(document.title)
+            ? { videoWidget: { leftPct: 3, topPct: 20, widthPct: 94 } }
+            : { videoWidget: { leftPct: 16, topPct: 10, widthPct: 68 } };
+    }
+    function vlApply(layout) {
+        Object.keys(layout || {}).forEach(id => {
+            const el = document.getElementById(id), c = layout[id];
+            if (!el || !c || typeof c.leftPct !== "number") return;
+            el.style.left = c.leftPct.toFixed(2) + "%";
+            el.style.top = c.topPct.toFixed(2) + "%";
+            el.style.bottom = "";
+            el.style.width = c.widthPct.toFixed(2) + "%";
+            el.style.height = c.heightPct ? c.heightPct.toFixed(2) + "%" : "";
+        });
+        if (typeof fitAllWidgets === "function") requestAnimationFrame(fitAllWidgets);
+    }
+
+    window.videoLayoutActive = () => vlActive;
+    // Appelé par saveLayout() de la scène quand un encart est déplacé pendant la vidéo
+    window.saveVideoLayout = function () {
+        const stage = document.getElementById("stageRoot");
+        if (!stage) return;
+        const sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+        const layout = {};
+        vlIds().forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.offsetWidth > 0) {
+                layout[id] = {
+                    leftPct: (el.offsetLeft / sw) * 100,
+                    topPct: (el.offsetTop / sh) * 100,
+                    widthPct: (el.offsetWidth / sw) * 100,
+                    heightPct: el.style.height ? (el.offsetHeight / sh) * 100 : null
+                };
+            }
+        });
+        fetch("http://127.0.0.1:8765/layout_save", { method: "POST", body: JSON.stringify({ format: vlFormat(), layout }) }).catch(() => {});
+    };
+
+    window.notifyVideoEnded = function (src) {
+        // vlVideoKey n'est rempli que si une vidéo est sur le live
+        if (vlLoop || !vlVideoKey || vlEndedSent === vlVideoKey) return;
+        vlEndedSent = vlVideoKey;
+        fetch("http://127.0.0.1:8765/video_ended", { method: "POST", body: JSON.stringify({ key: vlVideoKey, source: src }) }).catch(() => {});
+    };
+
+    window.updateVideoLayout = function (st) {
+        const on = !!st.video_active;
+        const yt = st.video_source_type === "youtube";
+        vlLoop = yt ? !!st.video_yt_loop : false;
+        const key = on ? (yt ? "yt:" + (st.video_youtube_id || "") : "file:" + (st.video_file_path || "")) : "";
+        if (key !== vlVideoKey) { vlVideoKey = key; vlEndedSent = ""; }
+
+        const want = on && st.video_auto_layout !== false;
+        const fromRegie = (st.stage_layouts || {})[vlFormat()] || {};
+        const resetId = st.video_layout_reset_id || 0;
+        if (want && !vlActive) {
+            vlSnapshot = vlTakeSnapshot();
+            vlActive = true;
+            vlResetId = resetId;
+            vlApply(Object.keys(fromRegie).length ? fromRegie : vlDefault());
+        } else if (!want && vlActive) {
+            vlActive = false;
+            vlRestore(vlSnapshot);
+            vlSnapshot = null;
+            if (typeof fitAllWidgets === "function") requestAnimationFrame(fitAllWidgets);
+        } else if (vlActive && resetId !== vlResetId) {
+            // « Disposition vidéo par défaut » cliqué dans la régie pendant la vidéo
+            vlResetId = resetId;
+            vlRestore(vlSnapshot);
+            vlApply(vlDefault());
+        }
+
+        const hide = new Set(on ? (st.video_hide_during || []) : []);
+        vlIds().forEach(id => {
+            const el = document.getElementById(id);
+            if (el && id !== "videoWidget" && id !== "subtitleWidget") el.classList.toggle("vl-hidden", hide.has(id));
+        });
+    };
+
+    // Fin d'une vidéo locale
+    document.addEventListener("DOMContentLoaded", () => {
+        const v = document.getElementById("localVideoPlayer");
+        if (v) v.addEventListener("ended", () => window.notifyVideoEnded("file"));
+    });
 })();

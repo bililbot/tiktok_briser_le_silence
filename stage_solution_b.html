@@ -1090,6 +1090,8 @@
         let savedLayout = {};
 
         function saveLayout() {
+            // Pendant une vidéo, on enregistre la disposition vidéo (stage_subtitles.js), pas la disposition normale
+            if (window.videoLayoutActive && window.videoLayoutActive()) { window.saveVideoLayout(); return; }
             const layout = Object.assign({}, savedLayout);
             const stage = document.getElementById("stageRoot");
             const sw = stage.clientWidth || 1;

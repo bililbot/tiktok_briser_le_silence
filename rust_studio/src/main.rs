@@ -4,6 +4,7 @@ mod audio_spectrum;
 mod stream_config;
 mod stream_engine;
 mod win_audio_media;
+mod yt_channels;
 
 use stream_config::{launch_or_focus_tiktok_studio, tiktok_studio_window, StreamConfig, StreamTabUi};
 
@@ -659,6 +660,18 @@ pub struct FullLiveState {
     pub video_yt_controls: bool,
     #[serde(default)]
     pub video_yt_mute: bool,
+    /// Pendant une vidéo : disposition vidéo sur les scènes (stage_layouts["<format>_video"]), puis retour à la normale
+    #[serde(default = "default_true")]
+    pub video_auto_layout: bool,
+    /// Quand la vidéo se termine (fin signalée par une scène sur /video_ended), elle est retirée du live
+    #[serde(default = "default_true")]
+    pub video_stop_at_end: bool,
+    /// Encarts masqués le temps de la vidéo (identifiants des encarts des scènes)
+    #[serde(default)]
+    pub video_hide_during: Vec<String>,
+    /// Incrémenté par « Disposition vidéo par défaut » : les scènes reprennent la vidéo en grand
+    #[serde(default)]
+    pub video_layout_reset_id: u64,
     // Lecteur musique (pochette, titre, artiste) et petite barre d'infos tout en bas des scènes
     #[serde(default = "default_true")]
     pub music_hud_visible: bool,
@@ -1501,6 +1514,10 @@ impl Default for FullLiveState {
             video_yt_loop: false,
             video_yt_controls: true,
             video_yt_mute: false,
+            video_auto_layout: true,
+            video_stop_at_end: true,
+            video_hide_during: Vec::new(),
+            video_layout_reset_id: 0,
             music_hud_visible: true,
             footer_visible: true,
             spectrum_boost_pct: default_spectrum_boost(),
@@ -1692,6 +1709,7 @@ struct TelecommandeApp {
     stream_cfg: StreamConfig,
     stream_ui: StreamTabUi,
     stream_engine: stream_engine::StreamEngine,
+    yt_channels: yt_channels::YtChannels,
     tiktok_studio_open: bool,
     last_tiktok_check: Instant,
 }
@@ -1726,6 +1744,7 @@ impl TelecommandeApp {
             stream_cfg: StreamConfig::load(),
             stream_ui: StreamTabUi::default(),
             stream_engine: stream_engine::StreamEngine::default(),
+            yt_channels: yt_channels::YtChannels::new(),
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
         };
@@ -3628,6 +3647,8 @@ impl TelecommandeApp {
 
                         ui.add_space(4.0);
                         self.render_subtitles_controls(ui);
+                        ui.add_space(4.0);
+                        self.render_video_layout_controls(ui);
 
                         // --- PANNEAU YOUTUBE DÉDIÉ ---
                         if vid_src_type == "youtube" {
@@ -5357,6 +5378,115 @@ impl TelecommandeApp {
     // =========================================================
     // 📺 ONGLET DÉDIÉ : YOUTUBE & MÉDIAS EN DIRECT
     // =========================================================
+    /// Réglages « Pendant la vidéo » : disposition des encarts le temps de la vidéo, retour à l'état d'avant
+    fn render_video_layout_controls(&mut self, ui: &mut egui::Ui) {
+        let (mut auto_layout, mut stop_at_end, hide_during, has_custom) = {
+            let st = self.state.lock().unwrap();
+            (
+                st.video_auto_layout,
+                st.video_stop_at_end,
+                st.video_hide_during.clone(),
+                st.stage_layouts.keys().any(|k| k.ends_with("_video")),
+            )
+        };
+        egui::CollapsingHeader::new(RichText::new("🎞️ Pendant la vidéo").strong().size(11.5))
+            .id_salt("video_layout_controls")
+            .default_open(false)
+            .show(ui, |ui| {
+                let mut changed = false;
+                changed |= ui
+                    .checkbox(&mut auto_layout, "Disposition spéciale pendant la vidéo, puis retour à la disposition d'avant")
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut stop_at_end, "Retirer la vidéo du live quand elle se termine")
+                    .on_hover_text("Sauf si « Boucle » est cochée")
+                    .changed();
+
+                ui.add_space(3.0);
+                ui.label(RichText::new("Masquer le temps de la vidéo :").size(11.0).color(Color32::from_rgb(209, 213, 219)));
+                let mut hide = hide_during.clone();
+                ui.horizontal_wrapped(|ui| {
+                    for (id, label) in [
+                        ("customBoxWidget", "📢 Annonce"),
+                        ("pinnedCommentWidget", "📌 Question épinglée"),
+                        ("articleWidget", "📰 Presse"),
+                        ("musicWidget", "🎵 Lecteur musique"),
+                        ("songVoteWidget", "🗳️ Sondage"),
+                        ("likeGoalWidget", "❤️ Jauge"),
+                        ("twWidget", "⚠️ Avertissement"),
+                        ("emergencyWidget", "📞 Numéros d'urgence"),
+                    ] {
+                        let mut on = hide.iter().any(|h| h == id);
+                        if ui.checkbox(&mut on, label).changed() {
+                            hide.retain(|h| h != id);
+                            if on {
+                                hide.push(id.to_string());
+                            }
+                            changed = true;
+                        }
+                    }
+                });
+
+                ui.add_space(3.0);
+                ui.label(
+                    RichText::new(
+                        "💡 Pendant une vidéo, déplace ou redimensionne les encarts directement sur la scène : la régie retient cette disposition pour les prochaines vidéos. Quand la vidéo s'arrête ou se termine, chaque encart reprend sa place.",
+                    )
+                    .size(10.5)
+                    .color(Color32::GRAY),
+                );
+                if ui
+                    .add_enabled(has_custom, egui::Button::new("↺ Disposition vidéo par défaut"))
+                    .on_hover_text("Oublie la disposition vidéo enregistrée : la vidéo s'affiche de nouveau en grand, au centre")
+                    .clicked()
+                {
+                    if let Ok(mut st) = self.state.lock() {
+                        st.stage_layouts.retain(|k, _| !k.ends_with("_video"));
+                        st.video_layout_reset_id += 1;
+                        save_state_json(&st);
+                    }
+                }
+
+                if changed {
+                    if let Ok(mut st) = self.state.lock() {
+                        st.video_auto_layout = auto_layout;
+                        st.video_stop_at_end = stop_at_end;
+                        st.video_hide_during = hide;
+                        save_state_json(&st);
+                    }
+                }
+            });
+    }
+
+    /// Bloc « 📺 Mes chaînes YouTube » : choisir une vidéo dans la liste de ses chaînes
+    fn section_yt_channels(&mut self, ui: &mut egui::Ui) {
+        let (cur_id, on_live) = self
+            .state
+            .lock()
+            .map(|st| {
+                let yt = st.video_source_type == "youtube";
+                (if yt { st.video_youtube_id.clone() } else { String::new() }, st.video_active && yt)
+            })
+            .unwrap_or_default();
+        let Some(action) = self.yt_channels.render(ui, &cur_id, on_live) else { return };
+        let (id, title, show) = match action {
+            yt_channels::YtAction::Play(id, title) => (id, title, true),
+            yt_channels::YtAction::Load(id, title) => (id, title, false),
+        };
+        if let Ok(mut st) = self.state.lock() {
+            st.video_source_type = "youtube".to_string();
+            st.video_youtube_id = id;
+            st.video_title = format!("🔴 {title}");
+            st.video_active = show;
+            if show {
+                st.video_cmd_id += 1;
+                st.video_cmd_action = "play".to_string();
+            }
+            st.branch_timestamp = now_secs();
+            save_state_json(&st);
+        }
+    }
+
     fn render_tab_youtube(&mut self, ui: &mut egui::Ui) {
         let (vid_act, cur_id, mut auto_p, mut loop_p, mut ctrl_p, mut mute_p, mut anti_d) = {
             let st = self.state.lock().unwrap();
@@ -5843,6 +5973,8 @@ impl TelecommandeApp {
     /// 🖼️ Contenus : ce qu'on montre sur la scène
     fn render_tab_contenus(&mut self, ui: &mut egui::Ui) {
         self.section_video(ui);
+        ui.add_space(4.0);
+        self.section_yt_channels(ui);
         ui.add_space(4.0);
         egui::CollapsingHeader::new(RichText::new("📺 Préréglages et options YouTube").strong())
             .id_salt("contenus_youtube")
@@ -6751,6 +6883,30 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             return;
         }
 
+        if url.starts_with("/video_ended") && req.method() == &tiny_http::Method::Post {
+            // Une scène signale la fin de la vidéo : on la retire du live (les scènes reprennent leur disposition)
+            let mut body = Vec::new();
+            let _ = req.as_reader().take(4 * 1024).read_to_end(&mut body);
+            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&body) {
+                let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if let Ok(mut st) = state.lock() {
+                    let current = if st.video_source_type == "youtube" {
+                        format!("yt:{}", st.video_youtube_id)
+                    } else {
+                        format!("file:{}", st.video_file_path)
+                    };
+                    // Les deux scènes peuvent l'envoyer : seule la vidéo encore à l'antenne est concernée
+                    if st.video_active && st.video_stop_at_end && key == current {
+                        st.video_active = false;
+                        st.branch_timestamp = now_secs();
+                        save_state_json(&st);
+                    }
+                }
+            }
+            let _ = req.respond(Response::from_string("ok").with_header(cors).with_header(conn_close));
+            return;
+        }
+
         if url.starts_with("/layout_save") && req.method() == &tiny_http::Method::Post {
             // Une scène envoie sa mise en page après un déplacement / redimensionnement
             let mut body = Vec::new();
@@ -6758,7 +6914,8 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             let mut ok = false;
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&body) {
                 let format = val.get("format").and_then(|v| v.as_str()).unwrap_or("");
-                if let (true, Some(layout)) = (format == "9_16" || format == "16_9", val.get("layout").filter(|l| l.is_object())) {
+                let known = matches!(format, "9_16" | "16_9" | "9_16_video" | "16_9_video");
+                if let (true, Some(layout)) = (known, val.get("layout").filter(|l| l.is_object())) {
                     if let Ok(mut st) = state.lock() {
                         st.stage_layouts.insert(format.to_string(), layout.clone());
                         save_state_json(&st);
@@ -7441,6 +7598,8 @@ fn main() -> eframe::Result<()> {
                 let _ = writeln!(f, "ETAPE 5: Creation de TelecommandeApp dans run_native...");
             }
             install_windows_emoji_fonts(&cc.egui_ctx);
+            // Chargeurs d'images (fichiers locaux et miniatures web) : aperçu du stream, miniatures YouTube
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(TelecommandeApp::new(state, audio_peak_app)))
         }),
     );

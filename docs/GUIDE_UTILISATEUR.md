@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.9.0** : le nom et la version.
+- **LIVE RÉGIE v2.10.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -177,6 +177,23 @@ Quand quelqu'un écrit un mot comme « aide », « 119 », « 3919 » ou « urge
 ### Sons, vidéos, articles, sondages
 - **Sons** : onglet **🔴 Direct**, bloc **Sons & jingles**. **F1** lance la sirène.
 - **Vidéo** : onglet **🖼️ Contenus**. Colle un lien YouTube ou choisis une vidéo de ton PC. **F12** l'affiche ou la masque.
+
+### Tes chaînes YouTube
+Dans **🖼️ Contenus**, sous le bloc Vidéo, le bloc **📺 Mes chaînes YouTube** évite de copier-coller les liens.
+1. Tape le **@pseudo** de la chaîne (ou colle son adresse), puis clique **➕ Ajouter la chaîne**.
+2. Clique sur le nom d'une chaîne pour voir ses vidéos.
+3. **▶ Sur le live** lance la vidéo sur la scène. **📋 Charger** la prépare sans l'afficher : tu la montreras ensuite avec F12.
+4. **🔍** cherche un titre dans toutes tes chaînes. **☆** met une vidéo dans tes **⭐ Favoris**.
+
+Les listes se mettent à jour à l'ouverture de la régie ou avec **🔄 Actualiser**. YouTube ne donne que les 15 dernières vidéos d'une chaîne, mais la régie garde aussi celles qu'elle a déjà vues, jusqu'à 60 par chaîne. Pour une vidéo plus ancienne, colle son lien ; mets en favori celles que tu veux retrouver.
+
+### Pendant la vidéo : disposition spéciale, puis retour à la normale
+Dans le bloc Vidéo, le volet **🎞️ Pendant la vidéo** règle ce qui se passe le temps d'une vidéo :
+- **Disposition spéciale** (cochée par défaut) : la vidéo passe en grand au centre. Pour une autre disposition, **déplace et redimensionne les encarts directement sur la scène pendant une vidéo** : la régie s'en souvient pour les vidéos suivantes. **↺ Disposition vidéo par défaut** efface cette disposition.
+- **Masquer le temps de la vidéo** : coche les encarts à cacher (annonce, question épinglée, presse…).
+- **Retirer la vidéo du live quand elle se termine** (coché par défaut, sauf si « Boucle » est cochée).
+
+Quand la vidéo s'arrête (F12, bouton ou fin de la vidéo), **chaque encart reprend exactement sa place d'avant** et les encarts masqués réapparaissent.
 
 ### Sous-titres des vidéos
 Onglet **🖼️ Contenus**, sous le bouton d'affichage de la vidéo, choisis l'**affichage** :

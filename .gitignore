@@ -47,3 +47,6 @@ rust_studio/stream_config.json
 
 # Aperçu de la capture du stream
 stream_apercu.png
+
+# Chaînes YouTube et favoris (propres à ce PC)
+youtube_chaines.json

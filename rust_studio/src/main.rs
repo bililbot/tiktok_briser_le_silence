@@ -494,8 +494,8 @@ impl Default for ArticleState {
     }
 }
 
-/// Annonce enregistrée (titre facultatif + texte)
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+/// Annonce enregistrée (titre facultatif + texte + défilement)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedAnnonce {
     #[serde(default)]
     pub has_title: bool,
@@ -503,9 +503,61 @@ pub struct SavedAnnonce {
     pub title: String,
     #[serde(default)]
     pub text: String,
+    /// Défilement du texte : "" (aucun), "horizontal" (bandeau) ou "vertical" (générique)
+    #[serde(default)]
+    pub scroll: String,
+    /// Vitesse : 1 lent, 2 moyen, 3 rapide
+    #[serde(default = "default_scroll_speed")]
+    pub scroll_speed: u32,
+    /// Ne défile que si le texte ne tient pas dans l'encart
+    #[serde(default = "default_true")]
+    pub scroll_only_overflow: bool,
 }
 
+impl Default for SavedAnnonce {
+    fn default() -> Self {
+        Self {
+            has_title: false,
+            title: String::new(),
+            text: String::new(),
+            scroll: String::new(),
+            scroll_speed: 2,
+            scroll_only_overflow: true,
+        }
+    }
+}
+
+fn default_scroll_speed() -> u32 { 2 }
+
 impl SavedAnnonce {
+    /// Même contenu affiché (titre + texte), sans tenir compte du défilement
+    fn same_content(&self, other: &SavedAnnonce) -> bool {
+        self.has_title == other.has_title
+            && (!self.has_title || self.title == other.title)
+            && self.text == other.text
+    }
+
+    /// Même contenu et mêmes réglages de défilement
+    fn same_all(&self, other: &SavedAnnonce) -> bool {
+        self.same_content(other)
+            && self.scroll == other.scroll
+            && self.scroll_speed == other.scroll_speed
+            && self.scroll_only_overflow == other.scroll_only_overflow
+    }
+
+    fn is_empty(&self) -> bool {
+        self.text.trim().is_empty() && (!self.has_title || self.title.trim().is_empty())
+    }
+
+    /// Petit symbole du défilement pour les listes et les tuiles
+    fn scroll_icon(&self) -> &'static str {
+        match self.scroll.as_str() {
+            "horizontal" => " ↔",
+            "vertical" => " ↕",
+            _ => "",
+        }
+    }
+
     /// Nom court affiché dans la liste : le titre, sinon le début du texte
     fn label(&self) -> String {
         let base = if self.has_title && !self.title.trim().is_empty() { self.title.trim() } else { self.text.trim() };
@@ -635,6 +687,21 @@ pub struct FullLiveState {
     /// Annonces gardées en mémoire, à recharger ou afficher d'un clic
     #[serde(default)]
     pub saved_annonces: Vec<SavedAnnonce>,
+    /// Défilement du texte de l'encart : "" (aucun), "horizontal" ou "vertical"
+    #[serde(default)]
+    pub custom_box_scroll: String,
+    /// Vitesse du défilement : 1 lent, 2 moyen, 3 rapide
+    #[serde(default = "default_scroll_speed")]
+    pub custom_box_scroll_speed: u32,
+    /// Ne défiler que si le texte ne tient pas dans l'encart
+    #[serde(default = "default_true")]
+    pub custom_box_scroll_only_overflow: bool,
+    /// Annonce de la liste actuellement chargée dans l'encart (pour « Remplacer »)
+    #[serde(default)]
+    pub custom_box_saved_idx: Option<usize>,
+    /// Annonce pas encore gardée qui a été remplacée par une autre (récupérable d'un clic)
+    #[serde(default)]
+    pub custom_box_draft: Option<SavedAnnonce>,
     #[serde(default = "default_22")]
     pub custom_topic_font_size: u32,
     #[serde(default = "default_14")]
@@ -1186,6 +1253,13 @@ fn apply_hotkey(st: &mut FullLiveState, action: &str) {
         }
         "emergency" => st.emergency_visible = !st.emergency_visible,
         "annonce" => st.custom_box_visible = !st.custom_box_visible,
+        "annonce1" | "annonce2" | "annonce3" | "annonce4" | "annonce5" => {
+            let index = action[7..].parse::<usize>().unwrap_or(1) - 1;
+            if index >= st.saved_annonces.len() {
+                return;
+            }
+            toggle_saved_annonce(st, index);
+        }
         "shield" => {
             st.shield_active = !st.shield_active;
             st.branch_timestamp = now_secs();
@@ -1204,6 +1278,63 @@ fn apply_hotkey(st: &mut FullLiveState, action: &str) {
         _ => return,
     }
     save_state_json(st);
+}
+
+/// Contenu actuel de l'encart d'annonce, sous forme d'annonce de liste
+fn current_annonce(st: &FullLiveState) -> SavedAnnonce {
+    SavedAnnonce {
+        has_title: st.custom_box_has_title,
+        title: st.custom_box_title.clone(),
+        text: st.custom_box_text.clone(),
+        scroll: st.custom_box_scroll.clone(),
+        scroll_speed: st.custom_box_scroll_speed,
+        scroll_only_overflow: st.custom_box_scroll_only_overflow,
+    }
+}
+
+/// Garde de côté le contenu de l'encart s'il n'est dans aucune annonce de la liste
+/// (avant qu'une autre annonce ne le remplace), pour pouvoir le récupérer
+fn stash_annonce_draft(st: &mut FullLiveState) {
+    let cur = current_annonce(st);
+    if !cur.is_empty() && !st.saved_annonces.iter().any(|a| a.same_all(&cur)) {
+        st.custom_box_draft = Some(cur);
+    }
+}
+
+/// Met une annonce dans l'encart (et l'affiche si `show`)
+fn put_annonce_in_box(st: &mut FullLiveState, a: &SavedAnnonce, show: bool) {
+    st.custom_box_has_title = a.has_title;
+    st.custom_box_title = a.title.clone();
+    st.custom_box_text = a.text.clone();
+    st.custom_box_scroll = a.scroll.clone();
+    st.custom_box_scroll_speed = a.scroll_speed.clamp(1, 3);
+    st.custom_box_scroll_only_overflow = a.scroll_only_overflow;
+    if show {
+        st.custom_box_visible = true;
+    }
+}
+
+/// Charge l'annonce n°`index` de la liste dans l'encart (le brouillon en cours est gardé de côté)
+fn load_saved_annonce(st: &mut FullLiveState, index: usize, show: bool) {
+    let Some(a) = st.saved_annonces.get(index).cloned() else { return };
+    stash_annonce_draft(st);
+    put_annonce_in_box(st, &a, show);
+    st.custom_box_saved_idx = Some(index);
+}
+
+/// Annonce de la liste actuellement à l'écran du live
+fn annonce_on_air(st: &FullLiveState, index: usize) -> bool {
+    st.custom_box_visible
+        && st.saved_annonces.get(index).map(|a| a.same_content(&current_annonce(st))).unwrap_or(false)
+}
+
+/// Tuile ou raccourci : affiche l'annonce, ou la retire si c'est déjà elle qui est à l'écran
+fn toggle_saved_annonce(st: &mut FullLiveState, index: usize) {
+    if annonce_on_air(st, index) {
+        st.custom_box_visible = false;
+    } else {
+        load_saved_annonce(st, index, true);
+    }
 }
 
 /// Ajoute un remerciement à la file (20 derniers gardés, les scènes ne rejouent que les nouveaux)
@@ -1267,6 +1398,65 @@ fn parse_srt_vtt(bytes: &[u8]) -> Vec<SubtitleCue> {
     }
     cues.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
     cues
+}
+
+#[cfg(test)]
+mod annonce_tests {
+    use super::*;
+
+    fn ann(text: &str) -> SavedAnnonce {
+        SavedAnnonce { has_title: true, title: "T".into(), text: text.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn tuile_affiche_puis_retire() {
+        let mut st = FullLiveState::default();
+        st.saved_annonces = vec![ann("A"), ann("B")];
+        apply_hotkey(&mut st, "annonce2");
+        assert!(st.custom_box_visible);
+        assert_eq!(st.custom_box_text, "B");
+        assert_eq!(st.custom_box_saved_idx, Some(1));
+        // 2e appui sur la même : retirée du live
+        apply_hotkey(&mut st, "annonce2");
+        assert!(!st.custom_box_visible);
+        // Raccourci sans annonce à cette place : rien ne change
+        apply_hotkey(&mut st, "annonce5");
+        assert!(!st.custom_box_visible);
+    }
+
+    #[test]
+    fn brouillon_garde_quand_on_charge() {
+        let mut st = FullLiveState::default();
+        st.saved_annonces = vec![ann("A")];
+        st.custom_box_text = "texte pas encore gardé".into();
+        load_saved_annonce(&mut st, 0, false);
+        assert_eq!(st.custom_box_text, "A");
+        assert_eq!(st.custom_box_draft.as_ref().map(|d| d.text.as_str()), Some("texte pas encore gardé"));
+        // Charger une annonce déjà dans la liste ne crée pas de brouillon
+        st.custom_box_draft = None;
+        load_saved_annonce(&mut st, 0, true);
+        assert!(st.custom_box_draft.is_none());
+    }
+
+    #[test]
+    fn ancien_format_sans_defilement() {
+        let a: SavedAnnonce = serde_json::from_str(r#"{"has_title":true,"title":"sujet","text":"x"}"#).unwrap();
+        assert_eq!(a.scroll, "");
+        assert_eq!(a.scroll_speed, 2);
+        assert!(a.scroll_only_overflow);
+    }
+
+    #[test]
+    fn ecriture_atomique() {
+        let dir = std::env::temp_dir().join(format!("regie_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join("etat.json");
+        write_file_atomic(&p, "{\"a\":1}").unwrap();
+        write_file_atomic(&p, "{\"a\":2}").unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"a\":2}");
+        assert!(!dir.join("etat.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]
@@ -1560,6 +1750,11 @@ impl Default for FullLiveState {
             custom_box_padding: 12,
             custom_box_title_font_size: 22,
             saved_annonces: Vec::new(),
+            custom_box_scroll: String::new(),
+            custom_box_scroll_speed: 2,
+            custom_box_scroll_only_overflow: true,
+            custom_box_saved_idx: None,
+            custom_box_draft: None,
             custom_topic_font_size: 22,
             custom_sub_font_size: 14,
             article: ArticleState::default(),
@@ -1683,8 +1878,7 @@ fn save_state_json(st: &FullLiveState) {
                 let pending = PENDING_STATE_JSON.lock().ok().and_then(|mut p| p.take());
                 if let Some(json_str) = pending {
                     if json_str != last_written {
-                        let _ = std::fs::write(app_path("live_state.json"), &json_str);
-                        let _ = std::fs::write(app_path(PREFERENCES_FILE), &json_str);
+                        write_state_files(&json_str);
                         last_written = json_str;
                     }
                 }
@@ -1702,9 +1896,69 @@ fn save_state_json(st: &FullLiveState) {
 fn flush_state_json() {
     let pending = PENDING_STATE_JSON.lock().ok().and_then(|mut p| p.take());
     if let Some(json_str) = pending {
-        let _ = std::fs::write(app_path("live_state.json"), &json_str);
-        let _ = std::fs::write(app_path(PREFERENCES_FILE), &json_str);
+        write_state_files(&json_str);
     }
+}
+
+/// Écrit un fichier sans jamais le laisser à moitié écrit : on écrit une copie temporaire,
+/// puis on la renomme (si le PC s'éteint pendant l'écriture, l'ancien fichier reste intact)
+fn write_file_atomic(path: &std::path::Path, data: &str) -> std::io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Écrit l'état du live et sa copie (studio_preferences.json)
+fn write_state_files(json_str: &str) {
+    let _ = write_file_atomic(&app_path("live_state.json"), json_str);
+    let _ = write_file_atomic(&app_path(PREFERENCES_FILE), json_str);
+}
+
+/// Note une ligne dans run_diag.log (diagnostic du démarrage)
+fn diag_log(msg: &str) {
+    use std::io::Write as _;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(app_path("run_diag.log")) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
+/// Charge l'état du live au démarrage sans jamais perdre les réglages :
+/// live_state.json, sinon sa copie studio_preferences.json, sinon la sauvegarde live_state.json.bak.
+/// Un fichier illisible est gardé à part (live_state_illisible_<date>.json) au lieu d'être écrasé.
+fn load_initial_state() -> FullLiveState {
+    let main_path = app_path("live_state.json");
+    let bak_path = app_path("live_state.json.bak");
+    let candidates = [main_path.clone(), app_path(PREFERENCES_FILE), bak_path.clone()];
+    let mut main_unreadable = false;
+    let mut loaded: Option<FullLiveState> = None;
+    for (k, path) in candidates.iter().enumerate() {
+        let Ok(raw) = std::fs::read_to_string(path) else { continue };
+        match serde_json::from_str::<FullLiveState>(raw.trim_start_matches('\u{feff}')) {
+            Ok(st) => {
+                if k == 0 {
+                    // Dernier état lisible : sauvegarde de secours pour le prochain démarrage
+                    let _ = write_file_atomic(&bak_path, &raw);
+                } else {
+                    diag_log(&format!("ETAT: live_state.json illisible, repris depuis {}", path.display()));
+                }
+                loaded = Some(st);
+                break;
+            }
+            Err(e) => {
+                diag_log(&format!("ETAT: {} illisible : {e}", path.display()));
+                if k == 0 {
+                    main_unreadable = true;
+                }
+            }
+        }
+    }
+    if main_unreadable {
+        let keep = app_path(&format!("live_state_illisible_{}.json", now_secs() as u64));
+        let _ = std::fs::copy(&main_path, keep);
+    }
+    loaded.unwrap_or_default()
 }
 
 fn save_emergency_file(list: &[EmergencyNumberItem]) {
@@ -1780,6 +2034,25 @@ struct TelecommandeApp {
     stage_full: Option<bool>,
     tiktok_studio_open: bool,
     last_tiktok_check: Instant,
+    /// Dernière annonce supprimée de la liste (position, annonce, moment) : annulable 10 s
+    annonce_deleted: Option<(usize, SavedAnnonce, Instant)>,
+}
+
+/// Actions sur la liste des annonces gardées
+#[derive(Clone, Copy)]
+enum AnnonceAction {
+    Toggle(usize),
+    Load(usize),
+    SaveNew,
+    Replace(usize),
+    NewBlank,
+    RestoreDraft,
+    ForgetDraft,
+    MoveUp(usize),
+    MoveDown(usize),
+    Duplicate(usize),
+    Delete(usize),
+    UndoDelete,
 }
 
 impl TelecommandeApp {
@@ -1817,6 +2090,7 @@ impl TelecommandeApp {
             stage_full: None,
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
+            annonce_deleted: None,
         };
         if app.stream_cfg.launch_tiktok_with_regie && !app.tiktok_studio_open {
             launch_or_focus_tiktok_studio(&app.stream_cfg.tiktok_studio_path);
@@ -4142,6 +4416,157 @@ impl TelecommandeApp {
 
     }
 
+    /// Tuiles des annonces gardées (un clic affiche, un 2e clic retire). Renvoie l'annonce cliquée.
+    fn annonce_tiles(&self, ui: &mut egui::Ui, big: bool) -> Option<usize> {
+        let (saved, cur, vis) = match self.state.lock() {
+            Ok(st) => (st.saved_annonces.clone(), current_annonce(&st), st.custom_box_visible),
+            Err(_) => return None,
+        };
+        let mut clicked = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+            for (i, a) in saved.iter().enumerate() {
+                let on_air = vis && a.same_content(&cur);
+                let key = if i < 5 { format!("⇧F{} · ", i + 1) } else { format!("{} · ", i + 1) };
+                let mut name: String = a.label().chars().take(if big { 28 } else { 22 }).collect();
+                if a.label().chars().count() > name.chars().count() {
+                    name.push('…');
+                }
+                let txt = format!("{}{key}{name}{}", if on_air { "🔴 " } else { "" }, a.scroll_icon());
+                let fill = if on_air { Color32::from_rgb(22, 163, 74) } else { Color32::from_rgb(59, 47, 92) };
+                let btn = egui::Button::new(RichText::new(txt).strong().size(if big { 14.0 } else { 12.5 }).color(Color32::WHITE))
+                    .fill(fill)
+                    .stroke(Stroke::new(1.0_f32, if on_air { Color32::from_rgb(134, 239, 172) } else { Color32::from_rgb(126, 34, 206) }))
+                    .min_size(egui::vec2(if big { 150.0 } else { 120.0 }, if big { 34.0 } else { 28.0 }));
+                let tip = if on_air {
+                    "Sur le live : clic pour la retirer"
+                } else {
+                    "Clic : l'afficher sur le live (remplace l'annonce affichée)"
+                };
+                if ui.add(btn).on_hover_text(format!("{tip}\n\n{}", a.text)).clicked() {
+                    clicked = Some(i);
+                }
+            }
+        });
+        clicked
+    }
+
+    /// Actions de la liste d'annonces (tuiles, boutons de la liste, Remplacer, Annuler…)
+    fn apply_annonce_action(&mut self, action: AnnonceAction) {
+        let Ok(mut st) = self.state.lock() else { return };
+        let len = st.saved_annonces.len();
+        match action {
+            AnnonceAction::Toggle(i) => toggle_saved_annonce(&mut st, i),
+            AnnonceAction::Load(i) => load_saved_annonce(&mut st, i, false),
+            AnnonceAction::SaveNew => {
+                let cur = current_annonce(&st);
+                if !cur.is_empty() {
+                    st.saved_annonces.push(cur);
+                    st.custom_box_saved_idx = Some(len);
+                }
+            }
+            AnnonceAction::Replace(i) => {
+                if i < len {
+                    st.saved_annonces[i] = current_annonce(&st);
+                    st.custom_box_saved_idx = Some(i);
+                }
+            }
+            AnnonceAction::NewBlank => {
+                stash_annonce_draft(&mut st);
+                st.custom_box_title.clear();
+                st.custom_box_text.clear();
+                st.custom_box_scroll.clear();
+                st.custom_box_visible = false;
+                st.custom_box_saved_idx = None;
+            }
+            AnnonceAction::RestoreDraft => {
+                if let Some(d) = st.custom_box_draft.take() {
+                    stash_annonce_draft(&mut st);
+                    put_annonce_in_box(&mut st, &d, false);
+                    st.custom_box_saved_idx = None;
+                }
+            }
+            AnnonceAction::ForgetDraft => st.custom_box_draft = None,
+            AnnonceAction::MoveUp(i) | AnnonceAction::MoveDown(i) => {
+                let j = if matches!(action, AnnonceAction::MoveUp(_)) { i.wrapping_sub(1) } else { i + 1 };
+                if i < len && j < len {
+                    st.saved_annonces.swap(i, j);
+                    st.custom_box_saved_idx = match st.custom_box_saved_idx {
+                        Some(k) if k == i => Some(j),
+                        Some(k) if k == j => Some(i),
+                        other => other,
+                    };
+                }
+            }
+            AnnonceAction::Duplicate(i) => {
+                if i < len {
+                    let copy = st.saved_annonces[i].clone();
+                    st.saved_annonces.insert(i + 1, copy);
+                    if let Some(k) = st.custom_box_saved_idx.filter(|k| *k > i) {
+                        st.custom_box_saved_idx = Some(k + 1);
+                    }
+                }
+            }
+            AnnonceAction::Delete(i) => {
+                if i < len {
+                    let a = st.saved_annonces.remove(i);
+                    st.custom_box_saved_idx = match st.custom_box_saved_idx {
+                        Some(k) if k == i => None,
+                        Some(k) if k > i => Some(k - 1),
+                        other => other,
+                    };
+                    self.annonce_deleted = Some((i, a, Instant::now()));
+                }
+            }
+            AnnonceAction::UndoDelete => {
+                if let Some((i, a, _)) = self.annonce_deleted.take() {
+                    let i = i.min(len);
+                    st.saved_annonces.insert(i, a);
+                    if let Some(k) = st.custom_box_saved_idx.filter(|k| *k >= i) {
+                        st.custom_box_saved_idx = Some(k + 1);
+                    }
+                }
+            }
+        }
+        save_state_json(&st);
+    }
+
+    /// 🔴 Direct : tuiles des annonces gardées, pour en changer sans quitter l'onglet
+    fn section_annonces_rapides(&mut self, ui: &mut egui::Ui) {
+        let (count, visible) = match self.state.lock() {
+            Ok(st) => (st.saved_annonces.len(), st.custom_box_visible),
+            Err(_) => return,
+        };
+        if count == 0 {
+            return;
+        }
+        egui::Frame::none()
+            .fill(Color32::from_rgb(20, 24, 34))
+            .stroke(Stroke::new(1.2_f32, Color32::from_rgb(168, 85, 247)))
+            .rounding(Rounding::same(8.0))
+            .inner_margin(egui::Margin::same(10.0))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("📢 ANNONCES RAPIDES").strong().size(13.5).color(Color32::from_rgb(216, 180, 254)));
+                    ui.label(RichText::new("Maj+F1 à Maj+F5").size(11.0).color(Color32::GRAY));
+                    if visible
+                        && ui
+                            .add(egui::Button::new(RichText::new("⏹ Retirer l'annonce").strong().color(Color32::WHITE)).fill(Color32::from_rgb(185, 28, 28)))
+                            .clicked()
+                    {
+                        if let Ok(mut st) = self.state.lock() {
+                            st.custom_box_visible = false;
+                            save_state_json(&st);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                if let Some(i) = self.annonce_tiles(ui, true) {
+                    self.apply_annonce_action(AnnonceAction::Toggle(i));
+                }
+            });
+    }
+
     /// Encart d'annonce (texte libre) sur la scène
     fn section_annonce(&mut self, ui: &mut egui::Ui) {
                 // =========================================================
@@ -4169,8 +4594,21 @@ impl TelecommandeApp {
                                 st.custom_box_padding,
                             )
                         };
+                        let (mut scroll, mut scroll_speed, mut scroll_only, loaded_idx, draft, saved) = {
+                            let st = self.state.lock().unwrap();
+                            (
+                                st.custom_box_scroll.clone(),
+                                st.custom_box_scroll_speed.clamp(1, 3),
+                                st.custom_box_scroll_only_overflow,
+                                st.custom_box_saved_idx.filter(|i| *i < st.saved_annonces.len()),
+                                st.custom_box_draft.clone(),
+                                st.saved_annonces.clone(),
+                            )
+                        };
 
                         let mut changed = false;
+                        // Action sur la liste, appliquée après l'enregistrement du cadre (elle a le dernier mot)
+                        let mut list_action: Option<AnnonceAction> = None;
 
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
@@ -4197,6 +4635,80 @@ impl TelecommandeApp {
                             });
                         });
 
+                        // Choix rapide : une tuile par annonce gardée
+                        if !saved.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new("⚡ Choix rapide : un clic affiche l'annonce, un 2e clic la retire (Maj+F1 à Maj+F5 pour les 5 premières)")
+                                    .size(11.0)
+                                    .color(Color32::from_rgb(203, 213, 225)),
+                            );
+                            if let Some(i) = self.annonce_tiles(ui, false) {
+                                list_action = Some(AnnonceAction::Toggle(i));
+                            }
+                        }
+
+                        // Bandeau : ce que contient le cadre d'écriture
+                        ui.add_space(6.0);
+                        let cur = SavedAnnonce {
+                            has_title,
+                            title: title.clone(),
+                            text: text.clone(),
+                            scroll: scroll.clone(),
+                            scroll_speed,
+                            scroll_only_overflow: scroll_only,
+                        };
+                        let same_as = saved.iter().position(|a| a.same_all(&cur));
+                        let green = Color32::from_rgb(74, 222, 128);
+                        let amber = Color32::from_rgb(251, 191, 36);
+                        let (msg, col, can_replace) = match loaded_idx {
+                            Some(i) if saved[i].same_all(&cur) => {
+                                (format!("📌 Annonce n°{} de ta liste : « {} »", i + 1, saved[i].label()), green, None)
+                            }
+                            Some(i) => (
+                                format!("✏️ Tu modifies l'annonce n°{} « {} » : modifications pas encore enregistrées", i + 1, saved[i].label()),
+                                amber,
+                                Some(i),
+                            ),
+                            None if cur.is_empty() => (
+                                "🆕 Cadre vide : écris une nouvelle annonce, puis « 💾 Enregistrer comme nouvelle annonce ».".to_string(),
+                                Color32::from_rgb(148, 163, 184),
+                                None,
+                            ),
+                            None => match same_as {
+                                Some(j) => (format!("📌 Annonce n°{} de ta liste : « {} »", j + 1, saved[j].label()), green, None),
+                                None => ("🆕 Nouvelle annonce, pas encore gardée dans ta liste".to_string(), amber, None),
+                            },
+                        };
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(15, 23, 42))
+                            .stroke(Stroke::new(1.0_f32, col))
+                            .rounding(Rounding::same(6.0))
+                            .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(msg).strong().color(col));
+                                    if let Some(i) = can_replace {
+                                        if ui
+                                            .add(egui::Button::new(RichText::new(format!("✏️ Remplacer l'annonce n°{}", i + 1)).strong().color(Color32::WHITE)).fill(Color32::from_rgb(180, 83, 9)))
+                                            .on_hover_text("Met tes modifications à la place de cette annonce dans la liste (pas de doublon)")
+                                            .clicked()
+                                        {
+                                            list_action = Some(AnnonceAction::Replace(i));
+                                        }
+                                    }
+                                    if same_as.is_none() && !cur.is_empty() {
+                                        if ui
+                                            .add(egui::Button::new(RichText::new("💾 Enregistrer comme nouvelle annonce").strong().color(Color32::WHITE)).fill(Color32::from_rgb(126, 34, 206)))
+                                            .on_hover_text("Ajoute le contenu du cadre à la fin de ta liste")
+                                            .clicked()
+                                        {
+                                            list_action = Some(AnnonceAction::SaveNew);
+                                        }
+                                    }
+                                });
+                            });
+
                         ui.add_space(6.0);
 
                         // Option Titre
@@ -4222,12 +4734,42 @@ impl TelecommandeApp {
                             changed = true;
                         }
 
+                        // Défilement du texte (gardé avec chaque annonce)
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("📜 Défilement :").strong().color(Color32::from_rgb(147, 197, 253)));
+                            for (val, lab, tip) in [
+                                ("", "Aucun", "Texte fixe : la police s'ajuste pour tenir dans l'encart"),
+                                ("horizontal", "↔ Bandeau", "Le texte passe sur une ligne, de droite à gauche, en boucle (comme un bandeau d'info)"),
+                                ("vertical", "↕ Générique", "Le texte monte doucement, pour les textes longs (comme un générique)"),
+                            ] {
+                                if ui.selectable_label(scroll == val, lab).on_hover_text(tip).clicked() && scroll != val {
+                                    scroll = val.to_string();
+                                    changed = true;
+                                }
+                            }
+                            if !scroll.is_empty() {
+                                ui.add_space(8.0);
+                                ui.label(RichText::new("Vitesse :").size(12.0).color(Color32::from_rgb(203, 213, 225)));
+                                for (v, lab) in [(1u32, "🐢 Lent"), (2, "Moyen"), (3, "🐇 Rapide")] {
+                                    if ui.selectable_label(scroll_speed == v, lab).clicked() && scroll_speed != v {
+                                        scroll_speed = v;
+                                        changed = true;
+                                    }
+                                }
+                                ui.add_space(8.0);
+                                if ui
+                                    .checkbox(&mut scroll_only, "Seulement si le texte ne tient pas")
+                                    .on_hover_text("Coché : un texte court reste fixe, seul un texte trop long défile.\nDécoché : le texte défile toujours.")
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+
                         // Annonces gardées en mémoire
                         ui.add_space(6.0);
-                        let saved = self.state.lock().map(|st| st.saved_annonces.clone()).unwrap_or_default();
-                        let already_saved = saved
-                            .iter()
-                            .any(|a| a.has_title == has_title && a.title == title && a.text == text);
                         egui::Frame::none()
                             .fill(Color32::from_rgb(28, 22, 44))
                             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(126, 34, 206)))
@@ -4240,40 +4782,63 @@ impl TelecommandeApp {
                                         .color(Color32::from_rgb(216, 180, 254)),
                                 );
                                 ui.horizontal_wrapped(|ui| {
-                                    let can_save = !text.trim().is_empty() || (has_title && !title.trim().is_empty());
                                     let save_btn = egui::Button::new(
-                                        RichText::new("💾 Garder en mémoire").strong().color(Color32::WHITE),
+                                        RichText::new("💾 Enregistrer comme nouvelle annonce").strong().color(Color32::WHITE),
                                     )
                                     .fill(Color32::from_rgb(126, 34, 206));
                                     if ui
-                                        .add_enabled(can_save && !already_saved, save_btn)
-                                        .on_hover_text("Ajoute le titre et le texte actuels à la liste ci-dessous")
+                                        .add_enabled(!cur.is_empty() && same_as.is_none(), save_btn)
+                                        .on_hover_text("Ajoute le contenu du cadre (titre, texte, défilement) à la fin de la liste")
                                         .clicked()
                                     {
-                                        if let Ok(mut st) = self.state.lock() {
-                                            st.saved_annonces.push(SavedAnnonce { has_title, title: title.clone(), text: text.clone() });
-                                            save_state_json(&st);
-                                        }
+                                        list_action = Some(AnnonceAction::SaveNew);
                                     }
                                     if ui
                                         .button(RichText::new("➕ Nouvelle annonce").strong())
-                                        .on_hover_text("Vide le titre et le texte pour écrire une autre annonce, et masque l'encart pendant que tu écris (les annonces gardées restent dans la liste)")
+                                        .on_hover_text(
+                                            "Vide le cadre pour écrire une autre annonce et masque l'encart pendant que tu écris.\n\
+                                             Les annonces de la liste ne bougent pas, et un texte pas encore gardé reste récupérable.",
+                                        )
                                         .clicked()
                                     {
-                                        title.clear();
-                                        text.clear();
-                                        box_vis = false;
-                                        changed = true;
-                                    }
-                                    if already_saved && !text.trim().is_empty() {
-                                        ui.label(RichText::new("✅ déjà en mémoire").size(11.0).color(Color32::from_rgb(74, 222, 128)));
+                                        list_action = Some(AnnonceAction::NewBlank);
                                     }
                                 });
+                                // Brouillon remplacé par une autre annonce : récupérable
+                                if let Some(d) = draft.as_ref().filter(|d| !d.same_all(&cur)) {
+                                    ui.horizontal_wrapped(|ui| {
+                                        if ui
+                                            .button(RichText::new(format!("↩️ Récupérer le brouillon « {} »", d.label())).color(amber))
+                                            .on_hover_text(format!("Texte pas encore gardé, remplacé quand tu as chargé une autre annonce :\n\n{}", d.text))
+                                            .clicked()
+                                        {
+                                            list_action = Some(AnnonceAction::RestoreDraft);
+                                        }
+                                        if ui.small_button("✖").on_hover_text("Oublier ce brouillon").clicked() {
+                                            list_action = Some(AnnonceAction::ForgetDraft);
+                                        }
+                                    });
+                                }
+                                // Suppression récente : annulable pendant 10 s
+                                if let Some((_, a, at)) = self.annonce_deleted.as_ref() {
+                                    let left = 10.0 - at.elapsed().as_secs_f32();
+                                    if left > 0.0 {
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui
+                                                .add(egui::Button::new(RichText::new(format!("↩️ Annuler la suppression de « {} » ({:.0} s)", a.label(), left.ceil())).strong().color(Color32::WHITE)).fill(Color32::from_rgb(185, 28, 28)))
+                                                .clicked()
+                                            {
+                                                list_action = Some(AnnonceAction::UndoDelete);
+                                            }
+                                        });
+                                        ui.ctx().request_repaint_after(Duration::from_millis(250));
+                                    }
+                                }
                                 if saved.is_empty() {
                                     ui.label(
                                         RichText::new(
-                                            "Aucune annonce gardée. Écris ton annonce au-dessus, clique « 💾 Garder en mémoire », \
-                                             puis « ➕ Nouvelle annonce » pour en écrire une autre. Elles s'affichent ici, prêtes à passer sur le live d'un clic.",
+                                            "Aucune annonce gardée. Écris ton annonce dans le cadre, clique « 💾 Enregistrer comme nouvelle annonce », \
+                                             puis « ➕ Nouvelle annonce » pour en écrire une autre. Elles apparaissent ici et en tuiles, prêtes à passer sur le live d'un clic.",
                                         )
                                         .size(11.0)
                                         .color(Color32::GRAY),
@@ -4281,55 +4846,58 @@ impl TelecommandeApp {
                                 }
                             });
                         if !saved.is_empty() {
-                            let mut load: Option<(usize, bool)> = None;
-                            let mut delete: Option<usize> = None;
                             egui::Frame::none()
                                 .fill(Color32::from_rgb(28, 22, 44))
                                 .rounding(Rounding::same(6.0))
                                 .inner_margin(egui::Margin::same(6.0))
                                 .show(ui, |ui| {
+                                    let n = saved.len();
                                     for (i, a) in saved.iter().enumerate() {
-                                        let is_current = a.has_title == has_title && a.title == title && a.text == text;
+                                        let is_loaded = loaded_idx == Some(i);
+                                        let on_air = box_vis && a.same_content(&cur);
                                         ui.horizontal_wrapped(|ui| {
+                                            let num = if i < 5 { format!("{}. ⇧F{}", i + 1, i + 1) } else { format!("{}.", i + 1) };
+                                            ui.label(RichText::new(num).monospace().size(11.0).color(Color32::from_rgb(148, 163, 184)));
+                                            let (txt, fill, tip) = if on_air {
+                                                ("⏹ Retirer", Color32::from_rgb(185, 28, 28), "Cette annonce est sur le live : clic pour la retirer")
+                                            } else {
+                                                ("📢 Afficher", Color32::from_rgb(22, 163, 74), "Met cette annonce dans l'encart et l'affiche sur le live")
+                                            };
+                                            if ui.add(egui::Button::new(RichText::new(txt).strong().color(Color32::WHITE)).fill(fill)).on_hover_text(tip).clicked() {
+                                                list_action = Some(AnnonceAction::Toggle(i));
+                                            }
                                             if ui
-                                                .add(egui::Button::new(RichText::new("📢 Afficher").strong().color(Color32::WHITE)).fill(Color32::from_rgb(22, 163, 74)))
-                                                .on_hover_text("Met cette annonce dans l'encart et l'affiche sur le live")
+                                                .button("📝 Charger")
+                                                .on_hover_text("Met cette annonce dans le cadre pour la modifier, sans changer l'affichage")
                                                 .clicked()
                                             {
-                                                load = Some((i, true));
+                                                list_action = Some(AnnonceAction::Load(i));
                                             }
-                                            if ui.button("📝 Charger").on_hover_text("Met cette annonce dans l'encart sans changer l'affichage").clicked() {
-                                                load = Some((i, false));
+                                            if ui.add_enabled(i > 0, egui::Button::new("⬆").small()).on_hover_text("Monter").clicked() {
+                                                list_action = Some(AnnonceAction::MoveUp(i));
                                             }
-                                            let col = if is_current { Color32::from_rgb(216, 180, 254) } else { Color32::from_rgb(203, 213, 225) };
-                                            let mark = if is_current { "▶ " } else { "" };
-                                            if ui.small_button("🗑️").on_hover_text("Retirer de la liste").clicked() {
-                                                delete = Some(i);
+                                            if ui.add_enabled(i + 1 < n, egui::Button::new("⬇").small()).on_hover_text("Descendre").clicked() {
+                                                list_action = Some(AnnonceAction::MoveDown(i));
                                             }
-                                            ui.add(egui::Label::new(RichText::new(format!("{mark}{}", a.label())).color(col)).truncate())
+                                            if ui.small_button("📄").on_hover_text("Dupliquer (pour en faire une variante)").clicked() {
+                                                list_action = Some(AnnonceAction::Duplicate(i));
+                                            }
+                                            if ui.small_button("🗑️").on_hover_text("Retirer de la liste (annulable pendant 10 s)").clicked() {
+                                                list_action = Some(AnnonceAction::Delete(i));
+                                            }
+                                            let col = if on_air {
+                                                green
+                                            } else if is_loaded {
+                                                Color32::from_rgb(216, 180, 254)
+                                            } else {
+                                                Color32::from_rgb(203, 213, 225)
+                                            };
+                                            let mark = if on_air { "🔴 " } else if is_loaded { "▶ " } else { "" };
+                                            ui.add(egui::Label::new(RichText::new(format!("{mark}{}{}", a.label(), a.scroll_icon())).color(col)).truncate())
                                                 .on_hover_text(&a.text);
                                         });
                                     }
                                 });
-                            if let Some((i, show)) = load {
-                                if let Some(a) = saved.get(i) {
-                                    has_title = a.has_title;
-                                    title = a.title.clone();
-                                    text = a.text.clone();
-                                    if show {
-                                        box_vis = true;
-                                    }
-                                    changed = true;
-                                }
-                            }
-                            if let Some(i) = delete {
-                                if let Ok(mut st) = self.state.lock() {
-                                    if i < st.saved_annonces.len() {
-                                        st.saved_annonces.remove(i);
-                                        save_state_json(&st);
-                                    }
-                                }
-                            }
                         }
 
                         ui.add_space(6.0);
@@ -4438,8 +5006,14 @@ impl TelecommandeApp {
                                 st.custom_box_border_width = border_w;
                                 st.custom_box_border_radius = border_rad;
                                 st.custom_box_padding = padding;
+                                st.custom_box_scroll = scroll;
+                                st.custom_box_scroll_speed = scroll_speed;
+                                st.custom_box_scroll_only_overflow = scroll_only;
                                 save_state_json(&st);
                             }
+                        }
+                        if let Some(action) = list_action {
+                            self.apply_annonce_action(action);
                         }
                     });
 
@@ -6137,6 +6711,8 @@ impl TelecommandeApp {
         ui.add_space(8.0);
         self.section_branch_active(ui);
         ui.add_space(8.0);
+        self.section_annonces_rapides(ui);
+        ui.add_space(8.0);
         self.section_scene_texts(ui);
         ui.add_space(8.0);
         self.render_tab_soundboard(ui);
@@ -7536,12 +8112,7 @@ fn main() -> eframe::Result<()> {
         let _ = writeln!(f, "ETAPE 3: Mutex passe avec succes");
     }
 
-    let initial_state = if let Ok(raw) = std::fs::read_to_string(app_path("live_state.json")) {
-        serde_json::from_str::<FullLiveState>(&raw).unwrap_or_default()
-    } else {
-        FullLiveState::default()
-    };
-    let mut initial_state = initial_state;
+    let mut initial_state = load_initial_state();
     load_branches(&mut initial_state);
     let state = Arc::new(Mutex::new(initial_state));
     let audio_peak_atomic = Arc::new(std::sync::atomic::AtomicU32::new(0));

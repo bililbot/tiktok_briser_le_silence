@@ -18,7 +18,7 @@ use windows::{
         System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
         UI::Input::KeyboardAndMouse::{
             keybd_event, GetAsyncKeyState, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_F1, VK_F10, VK_F11, VK_F12, VK_F2,
-            VK_F3, VK_F4, VK_F8, VK_F9,
+            VK_F3, VK_F4, VK_F5, VK_F8, VK_F9, VK_SHIFT,
             VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
         },
     },
@@ -338,11 +338,30 @@ pub const GLOBAL_HOTKEYS: [(VIRTUAL_KEY, &str); 9] = [
     (VK_F12, "toggle_video"),
 ];
 
-/// Actions des raccourcis globaux actuellement enfoncés (fonctionne même régie réduite ou sans focus)
+/// Maj + F1…F5 : afficher / retirer les annonces 1 à 5 de la liste
+pub const SHIFT_HOTKEYS: [(VIRTUAL_KEY, &str); 5] = [
+    (VK_F1, "annonce1"),
+    (VK_F2, "annonce2"),
+    (VK_F3, "annonce3"),
+    (VK_F4, "annonce4"),
+    (VK_F5, "annonce5"),
+];
+
+/// Actions des raccourcis globaux actuellement enfoncés (fonctionne même régie réduite ou sans focus).
+/// Avec Maj enfoncée, F1–F5 choisissent une annonce et les actions F1–F4 normales ne partent pas.
 pub fn global_hotkeys_down() -> Vec<&'static str> {
-    GLOBAL_HOTKEYS
-        .iter()
-        .filter(|(vk, _)| unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 })
-        .map(|(_, action)| *action)
-        .collect()
+    let is_down = |vk: VIRTUAL_KEY| unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 };
+    let shift = is_down(VK_SHIFT);
+    let mut out: Vec<&'static str> = Vec::new();
+    if shift {
+        out.extend(SHIFT_HOTKEYS.iter().filter(|(vk, _)| is_down(*vk)).map(|(_, a)| *a));
+    }
+    out.extend(
+        GLOBAL_HOTKEYS
+            .iter()
+            .filter(|(vk, _)| !(shift && SHIFT_HOTKEYS.iter().any(|(s, _)| s == vk)))
+            .filter(|(vk, _)| is_down(*vk))
+            .map(|(_, action)| *action),
+    );
+    out
 }

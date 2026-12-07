@@ -246,11 +246,12 @@ Ils marchent même quand la régie est réduite ou n'a pas le focus.
 | **F2** | Épingle la dernière **question** du chat, ou retire l'épingle si une est affichée (inactif pendant le bouclier) |
 | **F3** | Affiche / masque les numéros d'urgence |
 | **F4** | Affiche / masque l'encart d'annonce libre (`custom_box_visible`) |
+| **Maj+F1 … Maj+F5** | Affiche / retire l'annonce 1 à 5 de `saved_annonces` (actions `annonce1` … `annonce5`, `toggle_saved_annonce`) |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche de `branches.json` (ordre réglable dans Réglages → Branches du live) |
 | **F12** | Affiche / masque la vidéo |
 
-* **Implémentation** : la table `GLOBAL_HOTKEYS` (`win_audio_media.rs`) associe chaque touche à son action.
+* **Implémentation** : la table `GLOBAL_HOTKEYS` (`win_audio_media.rs`) associe chaque touche à son action. La table `SHIFT_HOTKEYS` sert quand **Maj** est enfoncée : F1–F5 choisissent alors une annonce, et les actions F1–F4 normales ne partent pas.
 * Un thread dédié lit l'état des touches (`GetAsyncKeyState`) **toutes les 30 ms**, hors de l'interface.
 * Une action est déclenchée **une seule fois par appui**, même si la touche reste enfoncée.
 * Les actions sont exécutées par `apply_hotkey()` directement sur l'état partagé.
@@ -406,7 +407,14 @@ Configuration : `FullLiveState.tapper_config` (struct `TapperConfig`).
   * `tiktok_host_account`, `tiktok_helper_account`, `chat_handle` ;
   * `custom_backgrounds`, `like_goal`, `poll`, `tapper_config`, `article` ;
   * `video_yt_autoplay`, `video_yt_loop`, `video_yt_controls`, `video_yt_mute`.
-* Avant cela, `main` charge déjà l'état complet depuis `live_state.json` (`initial_state`) : les autres champs, comme `saved_annonces` (annonces gardées, 2.7.0) ou `spectrum_boost_pct`, sont donc conservés d'un lancement à l'autre.
+* Avant cela, `main` charge déjà l'état complet avec `load_initial_state()` : les autres champs, comme `saved_annonces` (annonces gardées, 2.7.0) ou `spectrum_boost_pct`, sont donc conservés d'un lancement à l'autre.
+
+### Écriture et chargement sans perte (2.13.0)
+* **Écriture atomique** (`write_file_atomic`) : chaque fichier est écrit dans `<nom>.tmp`, puis renommé par-dessus l'ancien. Une coupure pendant l'écriture laisse l'ancien fichier intact, jamais un fichier à moitié écrit. `write_state_files()` l'applique à `live_state.json` et `studio_preferences.json`.
+* **Chargement de secours** (`load_initial_state`) : la régie essaie `live_state.json`, puis sa copie `studio_preferences.json`, puis `live_state.json.bak`. Un BOM UTF-8 éventuel est ignoré.
+  * Quand `live_state.json` se lit, il est recopié dans `live_state.json.bak` : c'est le dernier état lisible, pour le démarrage suivant.
+  * Quand il ne se lit pas, il est gardé tel quel dans `live_state_illisible_<horodatage>.json` au lieu d'être écrasé, et le problème est noté dans `run_diag.log`.
+  * Avant 2.13.0, un `live_state.json` illisible donnait un état vide, qui écrasait les deux fichiers une seconde plus tard : toutes les annonces gardées et les réglages étaient perdus.
 
 ### Autres fichiers (lus/écrits dans le dossier du studio)
 | Fichier | Contenu |
@@ -417,7 +425,18 @@ Configuration : `FullLiveState.tapper_config` (struct `TapperConfig`).
 | `video_library.json` | Dossier et liste des vidéos locales |
 | `branches.json` | Branches du live (voir §3), créé au premier lancement |
 
-**Dossiers et fichiers exclus de Git** (`.gitignore`) : `live_state.json`, `studio_preferences.json`, `journaux/`, les `.exe`, `*.lnk`, `videos/`, `rust_studio/target/`.
+**Dossiers et fichiers exclus de Git** (`.gitignore`) : `live_state.json`, `studio_preferences.json`, `live_state.json.bak` (`*.bak*`), `live_state_illisible_*.json`, `*.json.tmp`, `journaux/`, les `.exe`, `*.lnk`, `videos/`, `rust_studio/target/`.
+
+### Annonces gardées (2.13.0)
+* `SavedAnnonce` : `has_title`, `title`, `text`, et le défilement `scroll` (`""`, `"horizontal"`, `"vertical"`), `scroll_speed` (1 à 3), `scroll_only_overflow`. Les annonces gardées avant 2.13.0 se lisent avec « aucun défilement ».
+* Champs de l'encart dans `FullLiveState` : `custom_box_scroll`, `custom_box_scroll_speed`, `custom_box_scroll_only_overflow` ; `custom_box_saved_idx` (annonce de la liste chargée dans le cadre, pour « Remplacer ») ; `custom_box_draft` (texte pas encore gardé, remplacé par une autre annonce, récupérable).
+* Fonctions communes à l'interface et aux raccourcis : `current_annonce`, `load_saved_annonce` (garde le brouillon avec `stash_annonce_draft`), `toggle_saved_annonce` (affiche, ou retire si c'est déjà l'annonce à l'écran, comparée par `same_content`).
+* Interface : `annonce_tiles()` (tuiles, dans le bloc Annonce et dans `section_annonces_rapides()` de 🔴 Direct) et `apply_annonce_action()` pour l'enum `AnnonceAction` (Toggle, Load, SaveNew, Replace, NewBlank, RestoreDraft, ForgetDraft, MoveUp, MoveDown, Duplicate, Delete, UndoDelete). Les index `custom_box_saved_idx` suivent les déplacements et suppressions. La dernière suppression est gardée 10 s dans `annonce_deleted` (pas sur disque).
+* Défilement sur les scènes : `window.annonceScrollApply(textEl, st)` dans `stage_subtitles.js` (servi par `/subs.js`).
+  * Bandeau : une ligne (retours à la ligne → « • ») en deux copies côte à côte, animées par la Web Animations API sur la largeur d'une copie, pour une boucle sans saut.
+  * Générique : montée de la hauteur qui dépasse, avec 1,5 s de pause en haut et en bas. La zone visible est le reste de l'encart si sa hauteur est fixée (classe `cb-fixed`), sinon 4 lignes.
+  * L'animation n'est reconstruite que si le texte, les réglages ou la taille de l'encart changent (clé comparée à chaque état reçu, toutes les 250 ms).
+  * Pendant le défilement, la classe `cb-scrolling` désactive l'ajustement automatique (`fitWidget`) : la police garde la taille choisie.
 
 > ⚠️ Des copies anciennes de ces fichiers existent encore dans `rust_studio/`. Elles ne sont plus utilisées : seules celles de la racine comptent.
 

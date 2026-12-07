@@ -1842,10 +1842,13 @@
                         titleEl.style.display = "none";
                     }
 
-                    textEl.textContent = st.custom_box_text || "";
                     textEl.style.fontSize = (st.custom_box_font_size || 20) + "px";
                     textEl.style.textAlign = st.custom_box_align || "center";
                     textEl.style.color = st.custom_box_text_color || "#ffffff";
+                    // Défilement (bandeau / générique) géré par /subs.js ; sinon texte fixe
+                    if (!(window.annonceScrollApply && window.annonceScrollApply(textEl, st))) {
+                        textEl.textContent = st.custom_box_text || "";
+                    }
 
                     const opac = Math.max(0, Math.min(100, (st.custom_box_bg_opacity !== undefined ? st.custom_box_bg_opacity : 90))) / 100;
                     boxCard.style.backgroundColor = hexToRgba(st.custom_box_bg_color || "#121420", opac);
@@ -2077,7 +2080,8 @@
         function fitWidget(w) {
             if (!prepareFitWidget(w)) return;
             const card = w._fitCard, zoom = w._fitZoom;
-            const active = fitAuto && !!w.style.height && w.offsetHeight > 0;
+            // Une annonce qui défile garde sa taille de police (pas d'ajustement au cadre)
+            const active = fitAuto && !!w.style.height && w.offsetHeight > 0 && !w.classList.contains("cb-scrolling");
             w.classList.toggle("fit-on", active);
             if (!active) {
                 if (zoom.style.zoom) { zoom.style.zoom = ""; w._fitKey = ""; }

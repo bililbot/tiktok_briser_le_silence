@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.12.0** : le nom et la version.
+- **LIVE RÉGIE v2.13.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -216,7 +216,42 @@ Pour être sûr d'avoir du français pendant le live, lance la vidéo dans la r�
 L'encart des sous-titres se **déplace et s'étire** comme les autres : le texte grandit avec sa largeur. Réglage **Taille** en plus. Les boutons lecture, pause et ±10 s de la régie marchent maintenant aussi pour les vidéos YouTube.
 - **Article** : onglet **🖼️ Contenus**, volet **Revue de presse**. Colle le lien, clique **🪄 Extraire**, puis ouvre la fenêtre dédiée.
 - **Sondage** : onglet **👥 Public**. Écris la question et les choix ; les spectateurs votent en tapant `!1`, `!2`, `!3` ou `!4`.
-- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce**. Écris ton message, et **F4** l'affiche ou le masque. Pour avoir plusieurs annonces prêtes, utilise l'encadré **📚 MES ANNONCES EN MÉMOIRE** sous le texte : écris une annonce, clique **💾 Garder en mémoire**, puis **➕ Nouvelle annonce** (vide le texte et masque l'encart pendant que tu écris) et recommence. Les annonces gardées s'affichent dans la liste en dessous. Chaque annonce gardée a un bouton **📢 Afficher** (la met dans l'encart et l'affiche sur le live), **📝 Charger** (la met dans l'encart sans l'afficher) et **🗑️** (la retire de la liste). L'annonce en cours est marquée **▶**.
+- **Encart d'annonce** : onglet **🖼️ Contenus**, bloc **Annonce** (voir ci-dessous).
+
+### Les annonces
+
+L'encart d'annonce affiche un message sur la scène : un titre facultatif et un texte. **F4** l'affiche ou le masque.
+
+**Préparer plusieurs annonces** (onglet 🖼️ Contenus, bloc Annonce) :
+1. Clique **➕ Nouvelle annonce** : le cadre se vide et l'encart est masqué sur le live pendant que tu écris. Tes annonces gardées ne bougent pas.
+2. Écris le titre (case « 🏷️ Activer un Titre ») et le texte, et choisis le défilement si tu en veux un.
+3. Clique **💾 Enregistrer comme nouvelle annonce** : elle s'ajoute à la liste **📚 MES ANNONCES EN MÉMOIRE**.
+4. Recommence à l'étape 1 pour la suivante.
+
+Un **bandeau** au-dessus du cadre dit toujours ce que tu as sous les yeux :
+- **📌 Annonce n°2 de ta liste** : le cadre contient une annonce gardée, sans modification ;
+- **✏️ Tu modifies l'annonce n°2** : tu as changé une annonce de la liste. **✏️ Remplacer l'annonce n°2** enregistre tes modifications à sa place (pas de doublon) ; **💾 Enregistrer comme nouvelle annonce** en fait une annonce de plus ;
+- **🆕 Nouvelle annonce, pas encore gardée** : le texte n'est pas encore dans ta liste.
+
+**La liste** : chaque annonce a un numéro, et les 5 premières un raccourci (⇧F1 à ⇧F5).
+- **📢 Afficher** la met sur le live ; si elle y est déjà (marquée 🔴), le bouton devient **⏹ Retirer**.
+- **📝 Charger** la met dans le cadre pour la modifier, sans changer l'affichage.
+- **⬆ ⬇** changent l'ordre (et donc les raccourcis), **📄** la duplique pour en faire une variante.
+- **🗑️** la retire de la liste. Pendant 10 secondes, **↩️ Annuler la suppression** la remet à sa place.
+- Si tu charges une annonce alors que le cadre contenait un texte pas encore gardé, ce texte n'est pas perdu : **↩️ Récupérer le brouillon** le remet dans le cadre.
+
+**Choisir vite une annonce pendant le live** :
+- les **tuiles** en haut du bloc Annonce, et le bloc **📢 ANNONCES RAPIDES** de l'onglet **🔴 Direct** : un clic affiche l'annonce (elle remplace celle qui est à l'écran), un 2e clic sur la même la retire. L'annonce à l'écran est en vert avec 🔴 ;
+- au clavier, **Maj+F1** à **Maj+F5** font la même chose pour les annonces 1 à 5 de la liste.
+
+**📜 Défilement du texte** (gardé avec chaque annonce) :
+- **Aucun** : texte fixe ; la police s'ajuste pour tenir dans l'encart ;
+- **↔ Bandeau** : le texte passe sur une ligne, de droite à gauche, en boucle, comme un bandeau d'info. Les retours à la ligne deviennent des « • » ;
+- **↕ Générique** : le texte monte doucement, pour les textes longs. Il s'arrête un instant en haut et en bas, puis recommence ;
+- **Vitesse** : 🐢 lent, moyen ou 🐇 rapide ;
+- **Seulement si le texte ne tient pas** (coché par défaut) : un texte court reste fixe, seul un texte trop long défile.
+
+Quand le texte défile, il garde la taille de police que tu as choisie. En mode générique, la zone visible est le reste de l'encart si tu lui as donné une hauteur sur la scène, sinon 4 lignes.
 
 ### Placer et redimensionner les encarts
 Directement sur la scène, ouverte dans le navigateur ou dans TikTok LIVE Studio :
@@ -282,11 +317,12 @@ Ils fonctionnent même si la régie est réduite ou si tu es dans une autre fen�
 | **F2** | Épingler / retirer la dernière question |
 | **F3** | Afficher / masquer les numéros d'urgence |
 | **F4** | Afficher / masquer l'encart d'annonce |
+| **Maj+F1 … Maj+F5** | Afficher / retirer l'annonce 1 à 5 de ta liste |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche |
 | **F12** | Afficher / masquer la vidéo |
 
-> ⚠️ Comme ils sont globaux, appuyer sur F1 dans une autre application déclenche aussi la sirène.
+> ⚠️ Comme ils sont globaux, appuyer sur F1 dans une autre application déclenche aussi la sirène. Avec **Maj** enfoncée, F1 à F4 ne font que choisir une annonce (pas de sirène, d'épingle ni d'urgences).
 
 ---
 

@@ -299,3 +299,145 @@
         if (v) v.addEventListener("ended", () => window.notifyVideoEnded("file"));
     });
 })();
+
+// ===== Défilement du texte de l'annonce (bandeau ↔ ou générique ↕) =====
+// La scène appelle window.annonceScrollApply(textEl, st) à chaque état reçu. Renvoie false si l'annonce
+// ne défile pas (la scène écrit alors le texte elle-même), true si ce module s'occupe du texte.
+// L'animation n'est reconstruite que si le texte, les réglages ou la taille de l'encart changent.
+(function () {
+    const SPEED = { horizontal: [0, 45, 90, 160], vertical: [0, 18, 32, 55] }; // pixels par seconde
+    const HOLD_MS = 1500; // pause au début de chaque passage, le temps de lire
+    const GAP_EM = 3;     // espace entre deux passages du bandeau
+
+    const css = document.createElement("style");
+    css.textContent = `
+        #customBoxWidget.cb-scrolling.cb-fixed > .custom-box-card { height: 100%; box-sizing: border-box; overflow: hidden; }
+        .cb-scroll-view { overflow: hidden; position: relative; }
+        .cb-track { display: inline-block; white-space: nowrap; will-change: transform; }
+        .cb-copy { display: inline-block; white-space: nowrap; }
+        .cb-vtrack { white-space: pre-wrap; word-break: break-word; will-change: transform; }
+    `;
+    (document.head || document.documentElement).appendChild(css);
+
+    let key = "";
+    let anim = null;
+
+    function stopAnim() {
+        if (anim) { anim.cancel(); anim = null; }
+    }
+
+    function resetText(textEl) {
+        stopAnim();
+        textEl.classList.remove("cb-scroll-view");
+        textEl.style.height = "";
+        textEl.style.whiteSpace = "";
+        key = "";
+    }
+
+    function animate(el, from, to, travelMs, holdStart, holdEnd) {
+        const total = holdStart + travelMs + holdEnd;
+        const frames = [{ transform: from, offset: 0 }];
+        if (holdStart > 0) frames.push({ transform: from, offset: holdStart / total });
+        frames.push({ transform: to, offset: (holdStart + travelMs) / total });
+        if (holdEnd > 0) frames.push({ transform: to, offset: 1 });
+        return el.animate(frames, { duration: total, iterations: Infinity, easing: "linear" });
+    }
+
+    window.annonceScrollApply = function (textEl, st) {
+        const w = document.getElementById("customBoxWidget");
+        const card = document.getElementById("customBoxCard");
+        const mode = (st.custom_box_scroll === "horizontal" || st.custom_box_scroll === "vertical") ? st.custom_box_scroll : "";
+        if (!mode || !w || !card) {
+            if (w) w.classList.remove("cb-scrolling", "cb-fixed");
+            if (textEl.classList.contains("cb-scroll-view")) resetText(textEl);
+            return false;
+        }
+
+        const fixed = !!w.style.height; // hauteur choisie à la souris sur la scène
+        w.classList.add("cb-scrolling");
+        // Pas d'ajustement automatique (zoom) pendant le défilement : la police garde la taille choisie
+        const zoom = textEl.parentElement;
+        if (zoom && zoom.classList.contains("fit-zoom") && zoom.style.zoom) {
+            zoom.style.zoom = "";
+            w._fitKey = "";
+            w.classList.remove("fit-on");
+        }
+        w.classList.toggle("cb-fixed", fixed);
+
+        const text = st.custom_box_text || "";
+        const speedIdx = Math.max(1, Math.min(3, st.custom_box_scroll_speed || 2));
+        const onlyOverflow = st.custom_box_scroll_only_overflow !== false;
+        const fontPx = st.custom_box_font_size || 20;
+        const titleEl = document.getElementById("customBoxTitleEl");
+        const titleH = titleEl && titleEl.style.display !== "none" ? titleEl.offsetHeight : 0;
+
+        if (card.clientWidth === 0) { key = ""; return true; } // encart pas encore visible : on réessaiera
+        const newKey = [mode, speedIdx, onlyOverflow, text, fontPx, st.custom_box_align, titleH,
+            card.clientWidth, fixed ? card.clientHeight : 0].join("|");
+        if (newKey === key) return true;
+
+        stopAnim();
+        textEl.classList.add("cb-scroll-view");
+        textEl.textContent = "";
+
+        if (mode === "horizontal") {
+            textEl.style.height = "";
+            textEl.style.whiteSpace = "nowrap";
+            const line = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).join("   •   ");
+            const track = document.createElement("div");
+            track.className = "cb-track";
+            const a = document.createElement("span");
+            a.className = "cb-copy";
+            a.textContent = line;
+            track.appendChild(a);
+            textEl.appendChild(track);
+            const viewW = textEl.clientWidth;
+            if (onlyOverflow && a.offsetWidth <= viewW) {
+                key = newKey; // tient sur une ligne : texte fixe
+                return true;
+            }
+            // Deux copies côte à côte : quand la 1re est sortie, la 2e est exactement à sa place (boucle sans saut)
+            a.style.paddingRight = GAP_EM + "em";
+            const b = a.cloneNode(true);
+            track.appendChild(b);
+            const dist = a.offsetWidth;
+            const travel = dist / SPEED.horizontal[speedIdx] * 1000;
+            anim = animate(track, "translateX(0px)", `translateX(${-dist}px)`, travel, HOLD_MS, 0);
+        } else {
+            textEl.style.whiteSpace = "";
+            const inner = document.createElement("div");
+            inner.className = "cb-vtrack";
+            inner.textContent = text;
+            textEl.appendChild(inner);
+            // Hauteur visible : le reste de l'encart si sa hauteur est fixée, sinon 4 lignes
+            let viewH;
+            if (fixed) {
+                const cs = getComputedStyle(card);
+                viewH = card.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - titleH
+                    - (titleH ? parseFloat(getComputedStyle(titleEl).marginBottom) || 0 : 0);
+            } else {
+                viewH = Math.round(fontPx * 1.4 * 4);
+            }
+            viewH = Math.max(Math.round(fontPx * 1.4), Math.floor(viewH));
+            const contentH = inner.offsetHeight;
+            if (onlyOverflow && contentH <= viewH + 1) {
+                textEl.style.height = fixed ? viewH + "px" : "";
+                key = newKey; // tient dans l'encart : texte fixe
+                return true;
+            }
+            textEl.style.height = viewH + "px";
+            const v = SPEED.vertical[speedIdx];
+            if (contentH > viewH + 1) {
+                // Texte trop long : pause en haut, montée jusqu'à la fin, pause, puis retour en haut
+                const dist = contentH - viewH;
+                anim = animate(inner, "translateY(0px)", `translateY(${-dist}px)`, dist / v * 1000, HOLD_MS, HOLD_MS);
+            } else {
+                // Défilement forcé d'un texte court : il entre par le bas et sort par le haut
+                const dist = contentH + viewH;
+                anim = animate(inner, `translateY(${viewH}px)`, `translateY(${-contentH}px)`, dist / v * 1000, 0, 0);
+            }
+        }
+        key = newKey;
+        return true;
+    };
+})();

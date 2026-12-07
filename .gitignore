@@ -50,3 +50,7 @@ stream_apercu.png
 
 # Chaînes YouTube et favoris (propres à ce PC)
 youtube_chaines.json
+
+# Fichiers de secours de l'état du live (2.13.0)
+live_state_illisible_*.json
+*.json.tmp

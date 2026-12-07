@@ -11,6 +11,24 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.13.0] — 2026-12-07
+
+### Nouveautés
+- **Choix rapide des annonces** : une tuile par annonce gardée, en haut du bloc Annonce et dans le nouveau bloc **📢 ANNONCES RAPIDES** de l'onglet 🔴 Direct. Un clic affiche l'annonce (elle remplace celle qui est à l'écran), un 2e clic la retire. L'annonce à l'écran est en vert avec 🔴.
+- **Maj+F1 à Maj+F5** affichent ou retirent les annonces 1 à 5 de la liste, même régie réduite.
+- **📜 Défilement du texte**, gardé avec chaque annonce : **↔ Bandeau** (une ligne qui passe de droite à gauche, en boucle) ou **↕ Générique** (le texte monte doucement). Vitesse lente, moyenne ou rapide, et option « seulement si le texte ne tient pas » (cochée par défaut). Marche sur les scènes 16:9 et 9:16.
+- **Bandeau d'état** au-dessus du cadre : « 📌 Annonce n°2 de ta liste », « ✏️ Tu modifies l'annonce n°2 » ou « 🆕 Nouvelle annonce, pas encore gardée ».
+- **✏️ Remplacer l'annonce n°X** : enregistre tes modifications à la place de l'annonce chargée, sans créer de doublon. « 💾 Garder en mémoire » devient **💾 Enregistrer comme nouvelle annonce**.
+- Dans la liste : numéros et raccourcis, **⬆ ⬇** pour changer l'ordre, **📄** pour dupliquer, **⏹ Retirer** pour l'annonce à l'écran.
+
+### Corrections
+- **Plus de perte des réglages au démarrage** : si `live_state.json` était abîmé (par exemple après une coupure pendant une écriture), la régie repartait de zéro et écrasait le fichier et sa copie une seconde plus tard, annonces gardées comprises. Désormais :
+  - les fichiers d'état sont écrits dans une copie temporaire, puis renommés, donc jamais à moitié écrits ;
+  - au démarrage, la régie se rabat sur la copie `studio_preferences.json`, puis sur `live_state.json.bak` (dernier état lisible) ;
+  - un fichier illisible est gardé à part (`live_state_illisible_<date>.json`) au lieu d'être écrasé.
+- **🗑️ n'efface plus définitivement au premier clic** : **↩️ Annuler la suppression** remet l'annonce à sa place pendant 10 secondes.
+- **📝 Charger ne fait plus perdre un texte en cours** : s'il n'était pas gardé, **↩️ Récupérer le brouillon** le remet dans le cadre.
+
 ## [2.12.0] — 2026-12-07
 
 ### Nouveautés

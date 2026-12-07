@@ -956,6 +956,66 @@ fn stage_windows() -> Vec<(windows::Win32::Foundation::HWND, bool, String)> {
     list
 }
 
+/// Vrai si la fenêtre couvre tout l'écran principal (plein écran d'Edge, sans barre de titre)
+fn is_window_fullscreen(hwnd: windows::Win32::Foundation::HWND) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, GetWindowRect, IsZoomed, SM_CXSCREEN, SM_CYSCREEN};
+    let mut r = RECT::default();
+    unsafe {
+        if IsZoomed(hwnd).as_bool() || GetWindowRect(hwnd, &mut r).is_err() {
+            return false;
+        }
+        let (cx, cy) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        r.left <= 0 && r.top <= 0 && r.right - r.left >= cx && r.bottom - r.top >= cy
+    }
+}
+
+/// État « plein cadre » de la scène 16:9 : None si elle n'est pas ouverte
+fn stage_16_9_fullscreen() -> Option<bool> {
+    stage_windows()
+        .into_iter()
+        .find(|(_, _, t)| t.trim() == "STUDIO_LIVE_TIKTOK 16:9")
+        .map(|(h, _, _)| is_window_fullscreen(h))
+}
+
+/// Mode « plein cadre pour TikTok » : met la scène en plein écran d'Edge (F11), ce qui retire toute barre
+/// et donne une image de la taille exacte de l'écran (1920×1080), puis la renvoie derrière les autres
+/// fenêtres (la capture continue). Un second appel la remet en fenêtre normale.
+fn toggle_stage_fullscreen(format_label: &'static str) {
+    thread::spawn(move || {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_F11};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, SetForegroundWindow, SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        };
+        let wanted = format!("STUDIO_LIVE_TIKTOK {format_label}");
+        let Some((hwnd, minimized, _)) = stage_windows().into_iter().find(|(_, _, t)| t.trim() == wanted) else { return };
+        if minimized {
+            restore_stage_windows();
+            thread::sleep(Duration::from_millis(400));
+        }
+        let was_full = is_window_fullscreen(hwnd);
+        unsafe {
+            let previous = GetForegroundWindow();
+            let _ = SetForegroundWindow(hwnd);
+            thread::sleep(Duration::from_millis(350));
+            // Sécurité : F11 n'est envoyé que si c'est bien la scène qui est au premier plan
+            if GetForegroundWindow() != hwnd {
+                return;
+            }
+            keybd_event(VK_F11.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_F11.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            thread::sleep(Duration::from_millis(1200));
+            if !was_full {
+                // Derrière toutes les fenêtres : l'écran reste utilisable, TikTok LIVE Studio la capture toujours
+                let _ = SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            if !previous.is_invalid() && previous != hwnd {
+                let _ = SetForegroundWindow(previous);
+            }
+        }
+    });
+}
+
 /// Place la fenêtre de scène dès qu'elle apparaît : Edge ignore --window-size quand il tourne déjà
 /// en arrière-plan et réutilise sa dernière taille (parfois plus grande que l'écran).
 /// Taille calculée sur la zone utile de l'écran (en pixels réels, quelle que soit la mise à l'échelle).
@@ -1716,6 +1776,8 @@ struct TelecommandeApp {
     yt_channels: yt_channels::YtChannels,
     /// Vidéo mise en pause depuis la régie (clé `yt:<id>` ou `file:<chemin>`) : sert au libellé Pause / Reprendre
     video_paused_for: Option<String>,
+    /// Scène 16:9 en plein cadre (None : pas ouverte), vérifié toutes les 1,5 s
+    stage_full: Option<bool>,
     tiktok_studio_open: bool,
     last_tiktok_check: Instant,
 }
@@ -1752,6 +1814,7 @@ impl TelecommandeApp {
             stream_engine: stream_engine::StreamEngine::default(),
             yt_channels: yt_channels::YtChannels::new(),
             video_paused_for: None,
+            stage_full: None,
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
         };
@@ -2707,6 +2770,7 @@ impl TelecommandeApp {
             // Lancer TikTok LIVE Studio (ou le ramener devant s'il est déjà ouvert)
             if self.last_tiktok_check.elapsed() > Duration::from_millis(1500) {
                 self.tiktok_studio_open = tiktok_studio_window().is_some();
+                self.stage_full = stage_16_9_fullscreen();
                 self.last_tiktok_check = Instant::now();
             }
             let studio_open = self.tiktok_studio_open;
@@ -2719,6 +2783,39 @@ impl TelecommandeApp {
                 .fill(if studio_open { Color32::from_rgb(40, 40, 48) } else { Color32::from_rgb(190, 24, 93) });
             if ui.add(studio_btn).on_hover_text(studio_tip).clicked() {
                 launch_or_focus_tiktok_studio(&self.stream_cfg.tiktok_studio_path);
+            }
+
+            // Plein cadre pour TikTok : scène 16:9 en plein écran d'Edge (sans barre), renvoyée derrière les fenêtres
+            {
+                let (txt, tip, fill, enabled) = match (pref_fmt.as_str(), self.stage_full) {
+                    ("9_16", _) => (
+                        "🖥️ Plein cadre",
+                        "Disponible pour la scène 16:9 seulement : ton écran est horizontal, une scène 9:16 ne peut pas le remplir",
+                        Color32::from_rgb(40, 40, 48),
+                        false,
+                    ),
+                    (_, None) => ("🖥️ Plein cadre", "Ouvre d'abord la scène 16:9", Color32::from_rgb(40, 40, 48), false),
+                    (_, Some(false)) => (
+                        "🖥️ Plein cadre TikTok",
+                        "Met la scène en plein écran (1920×1080, sans barre de titre) puis la place derrière tes fenêtres : TikTok LIVE Studio la capture comme un écran entier",
+                        Color32::from_rgb(30, 64, 175),
+                        true,
+                    ),
+                    (_, Some(true)) => (
+                        "🖥️ Plein cadre ✓",
+                        "La scène est en plein cadre. Clic : la remettre en fenêtre normale",
+                        Color32::from_rgb(22, 101, 52),
+                        true,
+                    ),
+                };
+                let b = egui::Button::new(RichText::new(txt).strong().size(11.0).color(Color32::WHITE)).fill(fill);
+                let resp = ui.add_enabled(enabled, b);
+                let resp = if enabled { resp.on_hover_text(tip) } else { resp.on_disabled_hover_text(tip) };
+                if resp.clicked() {
+                    toggle_stage_fullscreen("16:9");
+                    // Nouvel état relu dans 2 s, le temps qu'Edge bascule
+                    self.last_tiktok_check = Instant::now() + Duration::from_millis(500);
+                }
             }
 
             // Voyant de diffusion YouTube (clic → onglet Stream)

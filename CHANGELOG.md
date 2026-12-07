@@ -11,6 +11,13 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.12.0] — 2026-12-07
+
+### Nouveautés
+- **🖥️ Plein cadre TikTok** (barre du haut, scène 16:9) : un clic met la scène en plein écran, sans barre de titre et à la taille exacte de l'écran (1920×1080), puis la place derrière tes fenêtres. TikTok LIVE Studio la capture alors comme un écran entier, sans recadrage, et ton écran reste utilisable. Le bouton passe à « 🖥️ Plein cadre ✓ » ; un second clic remet la fenêtre normale.
+  - Une scène 9:16 ne peut pas remplir un écran horizontal : le bouton est grisé dans ce format.
+  - Si la scène est rouverte (changement de format, redémarrage de la régie), clique de nouveau sur le bouton.
+
 ## [2.11.0] — 2026-12-07
 
 ### Nouveautés

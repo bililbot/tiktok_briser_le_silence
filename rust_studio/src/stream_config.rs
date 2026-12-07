@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
+use crate::stream_engine::{capture_preview, detect_ffmpeg, live_destinations, EngineStatus, StreamEngine, PREVIEW_FILE};
 use crate::{app_path, CREATE_NO_WINDOW};
 
 pub const STREAM_CONFIG_FILE: &str = "stream_config.json";
@@ -113,6 +114,11 @@ pub struct StreamConfig {
     pub audio_mic: bool,
     pub audio_pc: bool,
     pub ffmpeg_path: String,
+    /// Recadrage de la fenêtre capturée, en pixels (pour ne garder que l'aperçu de TikTok LIVE Studio)
+    pub crop_left: u32,
+    pub crop_top: u32,
+    pub crop_right: u32,
+    pub crop_bottom: u32,
 }
 
 impl Default for StreamConfig {
@@ -131,6 +137,10 @@ impl Default for StreamConfig {
             audio_mic: true,
             audio_pc: true,
             ffmpeg_path: String::new(),
+            crop_left: 0,
+            crop_top: 0,
+            crop_right: 0,
+            crop_bottom: 0,
         }
     }
 }
@@ -154,6 +164,106 @@ impl StreamConfig {
 #[derive(Default)]
 pub struct StreamTabUi {
     pub shown_key: Option<usize>,
+    pub start_error: String,
+    pub preview_seen: u32,
+    pub detected_ffmpeg: Option<Option<String>>,
+}
+
+fn fmt_duration(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+}
+
+/// Bloc « Diffusion » : démarrer / arrêter, état, statistiques, aperçu de la capture
+fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) {
+    let dests = live_destinations(cfg);
+    let running = engine.is_running();
+    let (status_txt, status_col) = match &engine.status {
+        EngineStatus::Live => (
+            format!("🔴 EN DIRECT sur {} — {}", engine.destinations_label, engine.elapsed().map(fmt_duration).unwrap_or_default()),
+            Color32::from_rgb(248, 113, 113),
+        ),
+        EngineStatus::Starting => ("⏳ Connexion à YouTube…".to_string(), Color32::from_rgb(251, 191, 36)),
+        EngineStatus::Failed(e) => (format!("❌ Diffusion arrêtée : {e}"), Color32::from_rgb(248, 113, 113)),
+        EngineStatus::Idle => ("⚪ Hors ligne".to_string(), Color32::from_rgb(156, 163, 175)),
+    };
+    ui.label(RichText::new(status_txt).strong().size(13.0).color(status_col));
+
+    ui.horizontal_wrapped(|ui| {
+        if running {
+            let b = egui::Button::new(RichText::new("⏹ ARRÊTER LA DIFFUSION").strong().color(Color32::WHITE))
+                .fill(Color32::from_rgb(127, 29, 29));
+            if ui.add_sized([220.0, 32.0], b).clicked() {
+                engine.stop();
+            }
+        } else {
+            let label = if dests.is_empty() {
+                "▶ DIFFUSER SUR YOUTUBE".to_string()
+            } else {
+                format!("▶ DIFFUSER SUR {}", dests.iter().map(|d| d.0.to_uppercase()).collect::<Vec<_>>().join(" + "))
+            };
+            let b = egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(Color32::from_rgb(185, 28, 28));
+            if ui.add_enabled(!dests.is_empty(), egui::Button::from(b)).on_disabled_hover_text("Ajoute YouTube plus bas, coche-la et colle ta clé de stream").clicked() {
+                tab.start_error = match engine.start(cfg) {
+                    Ok(()) => String::new(),
+                    Err(e) => e,
+                };
+            }
+        }
+        if ui.add_enabled(!running, egui::Button::new("📸 Aperçu de la capture")).clicked() {
+            capture_preview(cfg, engine.shared.clone());
+        }
+    });
+    if dests.is_empty() {
+        hint(ui, "Pour diffuser : ajoute YouTube dans « Plateformes » plus bas et colle ta clé de stream.");
+    }
+    if !tab.start_error.is_empty() {
+        ui.label(RichText::new(format!("⚠️ {}", tab.start_error)).size(11.5).color(Color32::from_rgb(251, 146, 60)));
+    }
+
+    let (stats, log_tail, preview_status, preview_version) = engine
+        .shared
+        .lock()
+        .map(|sh| {
+            (
+                sh.stats.clone(),
+                sh.log.iter().rev().take(3).cloned().collect::<Vec<_>>(),
+                sh.preview_status.clone(),
+                sh.preview_version,
+            )
+        })
+        .unwrap_or_default();
+    if running && !stats.is_empty() {
+        hint(ui, &format!("📊 {stats}"));
+    }
+    if running && engine.window_restored_count > 0 {
+        ui.label(
+            RichText::new("ℹ️ La fenêtre capturée a été réduite : la régie l'a réaffichée (une fenêtre réduite ne donne plus d'image). Cache-la plutôt derrière une autre.")
+                .size(11.0)
+                .color(Color32::from_rgb(251, 191, 36)),
+        );
+    }
+    if !log_tail.is_empty() && (running || matches!(engine.status, EngineStatus::Failed(_))) {
+        ui.collapsing("Messages de FFmpeg", |ui| {
+            for l in log_tail.iter().rev() {
+                hint(ui, l);
+            }
+        });
+    }
+
+    if !preview_status.is_empty() {
+        hint(ui, &preview_status);
+    }
+    let preview = app_path(PREVIEW_FILE);
+    if preview_version > 0 && preview.is_file() {
+        let uri = format!("file://{}", preview.to_string_lossy().replace('\\', "/"));
+        if tab.preview_seen != preview_version {
+            ui.ctx().forget_image(&uri);
+            tab.preview_seen = preview_version;
+        }
+        ui.add(egui::Image::new(uri).max_width(ui.available_width().min(520.0)).max_height(300.0).maintain_aspect_ratio(true));
+        hint(ui, "Image capturée, avant mise en page. Utilise le recadrage (bloc « Image et son ») pour ne garder que l'aperçu du live.");
+    }
 }
 
 /// Le programme TikTok LIVE Studio trouvé sur ce PC
@@ -165,21 +275,18 @@ pub fn detect_tiktok_studio() -> Option<String> {
 }
 
 /// Fenêtre principale de TikTok LIVE Studio, si le logiciel est ouvert
+/// TikTok LIVE Studio crée aussi des fenêtres invisibles du même nom : on ne garde que la fenêtre visible
 pub fn tiktok_studio_window() -> Option<windows::Win32::Foundation::HWND> {
-    use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-    unsafe { FindWindowW(None, w!("TikTok LIVE Studio")).ok().filter(|h| !h.is_invalid()) }
+    crate::stream_engine::find_visible_window("TikTok LIVE Studio")
 }
 
 /// Lance TikTok LIVE Studio, ou le ramène au premier plan s'il est déjà ouvert.
 /// `custom` : chemin choisi dans l'onglet Stream (vide = détection automatique).
 pub fn launch_or_focus_tiktok_studio(custom: &str) {
-    use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
     if let Some(hwnd) = tiktok_studio_window() {
+        crate::stream_engine::unminimize(hwnd);
         unsafe {
-            if IsIconic(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_RESTORE);
-            }
             let _ = SetForegroundWindow(hwnd);
         }
         return;
@@ -248,12 +355,19 @@ fn pick_exe(target: &mut String) -> bool {
     false
 }
 
-pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi) {
+pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) {
     let mut changed = false;
 
-    ui.label(RichText::new("📡 CONFIGURATION DU STREAM").strong().size(15.0).color(Color32::WHITE));
+    ui.label(RichText::new("📡 STREAM").strong().size(15.0).color(Color32::WHITE));
     hint(ui, "🔒 Ces réglages, dont tes clés de stream, restent sur ce PC (stream_config.json) : ils ne sont jamais envoyés sur GitHub ni affichés sur la scène.");
     ui.add_space(8.0);
+
+    section(ui, "🔴 DIFFUSION", |ui| render_broadcast(ui, cfg, tab, engine));
+    let locked = engine.is_running();
+    if locked {
+        hint(ui, "🔒 Réglages verrouillés pendant la diffusion : arrête-la pour les modifier.");
+    }
+    ui.add_enabled_ui(!locked, |ui| {
 
     // ── TikTok LIVE Studio ─────────────────────────────────────────────
     section(ui, "🎬 TIKTOK LIVE STUDIO", |ui| {
@@ -300,7 +414,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     let n_on = cfg.destinations.iter().filter(|d| d.enabled).count();
     section(ui, &format!("🌐 MULTISTREAM : PLATEFORMES ({n_on} active(s))"), |ui| {
         ui.label(
-            RichText::new("ℹ️ La diffusion vers ces plateformes arrive dans une prochaine version. Ici, tu prépares tes plateformes et tes clés à l'avance.")
+            RichText::new("ℹ️ Pour l'instant, seule YouTube est diffusée. Les autres plateformes peuvent déjà être préparées : elles arriveront dans une prochaine version.")
                 .size(11.0)
                 .color(Color32::from_rgb(251, 191, 36)),
         );
@@ -363,6 +477,9 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                     }
                 });
                 let ready = !d.server_url.trim().is_empty() && !d.stream_key.trim().is_empty();
+                if d.platform != Platform::YouTube {
+                    ui.label(RichText::new("⏳ Bientôt : pas encore diffusée").size(11.0).color(Color32::from_rgb(251, 191, 36)));
+                }
                 if ready {
                     ui.label(RichText::new("✅ Prête").size(11.0).color(Color32::from_rgb(34, 197, 94)));
                 } else {
@@ -469,7 +586,29 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                 changed |= ui.checkbox(&mut cfg.audio_pc, "🔊 Son du PC").changed();
             });
             ui.end_row();
+
+            ui.label("Recadrage (pixels) :");
+            ui.horizontal_wrapped(|ui| {
+                for (lbl, v) in [
+                    ("gauche", &mut cfg.crop_left),
+                    ("haut", &mut cfg.crop_top),
+                    ("droite", &mut cfg.crop_right),
+                    ("bas", &mut cfg.crop_bottom),
+                ] {
+                    ui.label(lbl);
+                    changed |= ui.add(egui::DragValue::new(v).range(0..=4000).speed(2.0)).changed();
+                }
+                if ui.small_button("↺").on_hover_text("Pas de recadrage").clicked() {
+                    cfg.crop_left = 0;
+                    cfg.crop_top = 0;
+                    cfg.crop_right = 0;
+                    cfg.crop_bottom = 0;
+                    changed = true;
+                }
+            });
+            ui.end_row();
         });
+        hint(ui, "🎤 Micro et 🔊 son du PC : ceux réglés par défaut dans Windows. Le recadrage enlève des bords de la fenêtre (par exemple les panneaux de TikTok LIVE Studio) : vérifie avec « 📸 Aperçu de la capture ».");
         ui.add_space(4.0);
         let per = (cfg.video_kbps + cfg.audio_kbps) as f32 / 1000.0;
         let total = per * n_on.max(1) as f32;
@@ -500,8 +639,20 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
         path_status(
             ui,
             &cfg.ffmpeg_path,
-            "FFmpeg (gratuit) enverra l'image vers les plateformes. Il n'est pas encore nécessaire : la régie proposera de l'installer quand la diffusion sera prête.",
+            "Vide : la régie utilise le FFmpeg détecté automatiquement.",
         );
+        let detected = tab.detected_ffmpeg.get_or_insert_with(detect_ffmpeg).clone();
+        match detected {
+            Some(p) => hint(ui, &format!("🔍 FFmpeg détecté : {p}")),
+            None => {
+                ui.label(
+                    RichText::new("⚠️ Aucun FFmpeg capable de capturer une fenêtre (version 8 ou plus) n'a été trouvé.")
+                        .size(11.0)
+                        .color(Color32::from_rgb(251, 146, 60)),
+                );
+            }
+        }
+    });
     });
 
     if changed {

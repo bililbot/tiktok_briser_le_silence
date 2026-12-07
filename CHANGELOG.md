@@ -11,6 +11,22 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.9.0] — 2026-12-07
+
+### Nouveautés
+- **Diffusion sur YouTube depuis la régie, sans OBS** (onglet 📡 Stream, bloc « 🔴 Diffusion ») :
+  - l'image envoyée est celle de la **fenêtre TikTok LIVE Studio**, capturée même quand elle est cachée derrière d'autres fenêtres (ou, au choix, une scène de la régie) ;
+  - le son est celui du **micro** et du **PC**, tels que réglés par défaut dans Windows ;
+  - un bouton **▶ Diffuser sur YouTube** / **⏹ Arrêter**, avec la durée, le débit et les images par seconde, et un voyant **🔴 YouTube** dans la barre du haut ;
+  - **📸 Aperçu de la capture**, et un **recadrage** en pixels pour ne garder que l'aperçu du live de TikTok LIVE Studio ;
+  - le moteur utilisé est FFmpeg (8 ou plus), détecté tout seul sur le PC ;
+  - si la fenêtre capturée est réduite, la régie la réaffiche, car une fenêtre réduite ne donne plus d'image.
+- Les autres plateformes (Kick, Facebook, Twitch) peuvent déjà être préparées, mais seule YouTube est diffusée pour l'instant.
+
+### Corrections
+- Le bouton **TikTok Studio** réaffiche bien la fenêtre quand elle est réduite. TikTok LIVE Studio ignorait la commande utilisée jusque-là.
+- La régie reconnaît la bonne fenêtre de TikTok LIVE Studio, qui crée aussi des fenêtres invisibles portant le même nom.
+
 ## [2.8.0] — 2026-12-07
 
 ### Nouveautés

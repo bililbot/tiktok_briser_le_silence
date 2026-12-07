@@ -44,3 +44,6 @@ cache_sous_titres/
 # Configuration du stream (clés de stream : privées)
 stream_config.json
 rust_studio/stream_config.json
+
+# Aperçu de la capture du stream
+stream_apercu.png

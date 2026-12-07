@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.8.0** : le nom et la version.
+- **LIVE RÉGIE v2.9.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -114,7 +114,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 | **🖼️ Contenus** | Ce que tu montres : vidéo (YouTube ou fichiers), annonce, revue de presse, musique en cours |
 | **👥 Public** | Ton public : chat et questions épinglées, jukebox, sondages, jauge de likes |
 | **📝 Bilan** | Demandes d'aide à recontacter, journal du live |
-| **📡 Stream** | La configuration du stream : où se trouve TikTok LIVE Studio (et s'il doit s'ouvrir avec la régie), tes plateformes de multistream (Kick, Facebook, YouTube, Twitch…) avec leur serveur et leur clé, l'image et le son à envoyer, et le moteur FFmpeg. La diffusion elle-même arrive dans une prochaine version : pour l'instant, cet onglet sert à tout préparer |
+| **📡 Stream** | La diffusion sur **YouTube** en même temps que TikTok (voir §5, « Diffuser aussi sur YouTube »), et sa configuration : où se trouve TikTok LIVE Studio (et s'il doit s'ouvrir avec la régie), tes plateformes avec leur serveur et leur clé, l'image et le son à envoyer, et le moteur FFmpeg. Kick, Facebook et Twitch peuvent déjà être préparées ; elles seront diffusées dans une prochaine version |
 | **⚙️ Réglages** | Tout ce qui se configure une fois : branches, mise en page des scènes, sécurité (numéros d'urgence, avertissement), remerciements, comptes TikTok, auto-tappeur |
 
 > 💡 Dans **🟢 En cours**, l'annonce, la vidéo, le chrono, les numéros d'urgence et l'avertissement s'affichent en entier, utilisables directement. Les autres outils ont une carte avec un bouton pour les arrêter et un bouton **↗ Ouvrir l'outil** qui t'emmène à l'outil complet.
@@ -215,6 +215,25 @@ Réglages dans **⚙️ Réglages → 🖼️ Mise en page des scènes** :
 - ajustement automatique activé ou non ;
 - vidéo en « Cadre entier » ou en « Remplir » ;
 - **↺ Réinitialiser la mise en page**, qui remet tous les encarts à leur place d'origine sur toutes les scènes.
+
+### Diffuser aussi sur YouTube
+La régie peut envoyer sur YouTube ce que montre TikTok LIVE Studio, sans OBS.
+
+**Une seule fois, pour préparer :**
+1. Sur YouTube, active le direct (studio.youtube.com → Créer → Passer au direct). La toute première fois, YouTube demande d'attendre **24 heures**.
+2. Dans **📡 Stream → Plateformes**, clique **➕ 🟥 YouTube**, puis colle ta **clé de flux** (studio.youtube.com → Passer au direct → Diffusion). L'adresse du serveur est déjà remplie.
+3. Clique **📸 Aperçu de la capture** pour voir ce qui sera envoyé. Pour ne garder que l'image du live, sans les panneaux de TikTok LIVE Studio, règle le **recadrage** (gauche, haut, droite, bas) puis refais un aperçu.
+
+**À chaque live :**
+1. Ouvre TikTok LIVE Studio et lance ton live TikTok comme d'habitude.
+2. Dans **📡 Stream**, clique **▶ DIFFUSER SUR YOUTUBE**. Après quelques secondes, l'état passe à **🔴 EN DIRECT**, et un voyant rouge s'affiche dans la barre du haut.
+3. À la fin, clique **⏹ ARRÊTER LA DIFFUSION**. Fermer la régie arrête aussi la diffusion.
+
+> ⚠️ **Ne réduis pas TikTok LIVE Studio** dans la barre des tâches pendant la diffusion : une fenêtre réduite ne donne plus d'image, et la régie la réaffiche automatiquement. Tu peux en revanche la cacher derrière d'autres fenêtres.
+>
+> 🎤 Le son envoyé à YouTube vient de ton **micro** et du **son du PC** réglés par défaut dans Windows, pas des réglages audio de TikTok LIVE Studio.
+>
+> 📶 Chaque plateforme ajoute environ 6 Mbit/s d'envoi sur ta connexion, en plus de TikTok.
 
 ### Si le chat se coupe
 Pas besoin de toucher à quoi que ce soit : la régie **se reconnecte toute seule**. Le statut du chat indique « nouvelle tentative dans N s ».

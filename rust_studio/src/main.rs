@@ -2,6 +2,7 @@
 
 mod audio_spectrum;
 mod stream_config;
+mod stream_engine;
 mod win_audio_media;
 
 use stream_config::{launch_or_focus_tiktok_studio, tiktok_studio_window, StreamConfig, StreamTabUi};
@@ -1690,6 +1691,7 @@ struct TelecommandeApp {
     last_stage_check: Instant,
     stream_cfg: StreamConfig,
     stream_ui: StreamTabUi,
+    stream_engine: stream_engine::StreamEngine,
     tiktok_studio_open: bool,
     last_tiktok_check: Instant,
 }
@@ -1723,6 +1725,7 @@ impl TelecommandeApp {
             last_stage_check: Instant::now(),
             stream_cfg: StreamConfig::load(),
             stream_ui: StreamTabUi::default(),
+            stream_engine: stream_engine::StreamEngine::default(),
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
         };
@@ -2640,6 +2643,30 @@ impl TelecommandeApp {
                 .fill(if studio_open { Color32::from_rgb(40, 40, 48) } else { Color32::from_rgb(190, 24, 93) });
             if ui.add(studio_btn).on_hover_text(studio_tip).clicked() {
                 launch_or_focus_tiktok_studio(&self.stream_cfg.tiktok_studio_path);
+            }
+
+            // Voyant de diffusion YouTube (clic → onglet Stream)
+            let live_badge = match &self.stream_engine.status {
+                stream_engine::EngineStatus::Live => Some((
+                    format!(
+                        "🔴 {} {}",
+                        self.stream_engine.destinations_label,
+                        self.stream_engine
+                            .elapsed()
+                            .map(|d| format!("{:02}:{:02}", d.as_secs() / 60, d.as_secs() % 60))
+                            .unwrap_or_default()
+                    ),
+                    Color32::from_rgb(185, 28, 28),
+                )),
+                stream_engine::EngineStatus::Starting => Some(("⏳ Connexion…".to_string(), Color32::from_rgb(146, 64, 14))),
+                stream_engine::EngineStatus::Failed(_) => Some(("⚠️ Diffusion arrêtée".to_string(), Color32::from_rgb(124, 45, 18))),
+                stream_engine::EngineStatus::Idle => None,
+            };
+            if let Some((txt, col)) = live_badge {
+                let b = egui::Button::new(RichText::new(txt).strong().size(11.0).color(Color32::WHITE)).fill(col);
+                if ui.add(b).on_hover_text("Diffusion : ouvrir l'onglet Stream").clicked() {
+                    self.active_tab = TelecommandeTab::Stream;
+                }
             }
 
             inline(ui, |ui| {
@@ -6379,6 +6406,7 @@ impl TelecommandeApp {
 
 impl eframe::App for TelecommandeApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.stream_engine.stop();
         self.stop_tiktok_chat_bridge();
         flush_state_json();
         // Fermer aussi la scène, la presse, les urgences et la boîte à musique ouvertes par la régie
@@ -6386,6 +6414,10 @@ impl eframe::App for TelecommandeApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.stream_engine.tick();
+        if self.stream_engine.is_running() {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
         // Appliquer un thème sombre haut contraste Dark Fantasy absolu
         // Empêche tout widget, champ texte ou scrollbox de devenir blanc ou illisible
         let mut visuals = egui::Visuals::dark();
@@ -6460,7 +6492,7 @@ impl eframe::App for TelecommandeApp {
                             TelecommandeTab::Contenus => self.render_tab_contenus(ui),
                             TelecommandeTab::Public => self.render_tab_public(ui),
                             TelecommandeTab::Bilan => self.render_tab_bilan(ui),
-                            TelecommandeTab::Stream => stream_config::render_tab_stream(ui, &mut self.stream_cfg, &mut self.stream_ui),
+                            TelecommandeTab::Stream => stream_config::render_tab_stream(ui, &mut self.stream_cfg, &mut self.stream_ui, &mut self.stream_engine),
                             TelecommandeTab::Reglages => self.render_tab_reglages(ui),
                         }
                     });

@@ -529,6 +529,56 @@ impl Default for SavedAnnonce {
 
 fn default_scroll_speed() -> u32 { 2 }
 
+/// Playlist YouTube en cours de lecture sur le live (2.14.0) : la vidéo suivante part quand une scène
+/// signale la fin de la vidéo (`/video_ended`), même si la régie est réduite.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct YtQueue {
+    pub playlist_id: String,
+    pub title: String,
+    /// (id YouTube, titre)
+    pub videos: Vec<(String, String)>,
+    /// Ordre de lecture (index dans `videos`), mélangé en mode aléatoire
+    pub order: Vec<usize>,
+    /// Position dans `order`
+    pub pos: usize,
+    /// Recommencer au début à la fin de la playlist
+    #[serde(default)]
+    pub loop_all: bool,
+    #[serde(default)]
+    pub shuffle: bool,
+}
+
+impl YtQueue {
+    fn current(&self) -> Option<&(String, String)> {
+        self.order.get(self.pos).and_then(|i| self.videos.get(*i))
+    }
+
+    /// Ordre de lecture : normal, ou mélangé en gardant `first` en tête
+    fn build_order(&mut self, first: usize) {
+        let n = self.videos.len();
+        let mut order: Vec<usize> = (0..n).collect();
+        if self.shuffle && n > 1 {
+            // Mélange de Fisher-Yates avec un petit générateur pseudo-aléatoire (pas besoin de mieux ici)
+            let mut seed = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
+            for i in (1..n).rev() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                order.swap(i, (seed % (i as u64 + 1)) as usize);
+            }
+            if let Some(k) = order.iter().position(|&x| x == first) {
+                order.remove(k);
+                order.insert(0, first);
+            }
+            self.order = order;
+            self.pos = 0;
+        } else {
+            self.order = order;
+            self.pos = first.min(n.saturating_sub(1));
+        }
+    }
+}
+
 impl SavedAnnonce {
     /// Même contenu affiché (titre + texte), sans tenir compte du défilement
     fn same_content(&self, other: &SavedAnnonce) -> bool {
@@ -702,6 +752,9 @@ pub struct FullLiveState {
     /// Annonce pas encore gardée qui a été remplacée par une autre (récupérable d'un clic)
     #[serde(default)]
     pub custom_box_draft: Option<SavedAnnonce>,
+    /// Playlist YouTube en cours de lecture enchaînée (None : vidéo seule)
+    #[serde(default)]
+    pub yt_queue: Option<YtQueue>,
     #[serde(default = "default_22")]
     pub custom_topic_font_size: u32,
     #[serde(default = "default_14")]
@@ -1280,6 +1333,51 @@ fn apply_hotkey(st: &mut FullLiveState, action: &str) {
     save_state_json(st);
 }
 
+/// Met la vidéo courante de la playlist sur le live
+fn yt_queue_play_current(st: &mut FullLiveState) {
+    let Some((id, title)) = st.yt_queue.as_ref().and_then(|q| q.current().cloned()) else { return };
+    st.video_source_type = "youtube".to_string();
+    st.video_youtube_id = id;
+    st.video_title = format!("🔴 {title}");
+    st.video_active = true;
+    st.video_cmd_id += 1;
+    st.video_cmd_action = "play".to_string();
+    st.branch_timestamp = now_secs();
+}
+
+/// La vidéo à l'antenne est-elle celle de la playlist en cours ?
+fn yt_queue_is_live(st: &FullLiveState) -> bool {
+    st.video_active
+        && st.video_source_type == "youtube"
+        && st.yt_queue.as_ref().and_then(|q| q.current()).map(|(id, _)| *id == st.video_youtube_id).unwrap_or(false)
+}
+
+/// Avance (+1) ou recule (-1) dans la playlist et lance la vidéo. À la fin : recommence si « boucle »,
+/// sinon la playlist s'arrête et la vidéo quitte le live. Renvoie false si la playlist est terminée.
+fn yt_queue_step(st: &mut FullLiveState, delta: i64) -> bool {
+    let Some(q) = st.yt_queue.as_mut() else { return false };
+    let n = q.order.len() as i64;
+    let next = q.pos as i64 + delta;
+    if next >= n {
+        if q.loop_all && n > 0 {
+            if q.shuffle {
+                let first = q.order[0];
+                q.build_order(first);
+            }
+            q.pos = 0;
+        } else {
+            st.yt_queue = None;
+            st.video_active = false;
+            st.branch_timestamp = now_secs();
+            return false;
+        }
+    } else {
+        q.pos = next.max(0) as usize;
+    }
+    yt_queue_play_current(st);
+    true
+}
+
 /// Contenu actuel de l'encart d'annonce, sous forme d'annonce de liste
 fn current_annonce(st: &FullLiveState) -> SavedAnnonce {
     SavedAnnonce {
@@ -1444,6 +1542,56 @@ mod annonce_tests {
         assert_eq!(a.scroll, "");
         assert_eq!(a.scroll_speed, 2);
         assert!(a.scroll_only_overflow);
+    }
+
+    fn queue(n: usize) -> YtQueue {
+        let mut q = YtQueue {
+            playlist_id: "PLx".into(),
+            title: "P".into(),
+            videos: (0..n).map(|i| (format!("vid{i:08}"), format!("V{i}"))).collect(),
+            ..Default::default()
+        };
+        q.build_order(0);
+        q
+    }
+
+    #[test]
+    fn playlist_enchaine_puis_s_arrete() {
+        let mut st = FullLiveState::default();
+        st.yt_queue = Some(queue(3));
+        yt_queue_play_current(&mut st);
+        assert!(yt_queue_is_live(&st));
+        assert_eq!(st.video_youtube_id, "vid00000000");
+        assert!(yt_queue_step(&mut st, 1));
+        assert_eq!(st.video_youtube_id, "vid00000001");
+        assert!(yt_queue_step(&mut st, 1));
+        // Fin de la playlist sans boucle : arrêt, la vidéo quitte le live
+        assert!(!yt_queue_step(&mut st, 1));
+        assert!(st.yt_queue.is_none());
+        assert!(!st.video_active);
+    }
+
+    #[test]
+    fn playlist_en_boucle_et_aleatoire() {
+        let mut st = FullLiveState::default();
+        let mut q = queue(5);
+        q.loop_all = true;
+        q.shuffle = true;
+        q.build_order(3);
+        assert_eq!(q.order[0], 3);
+        let mut sorted = q.order.clone();
+        sorted.sort();
+        assert_eq!(sorted, vec![0, 1, 2, 3, 4]);
+        st.yt_queue = Some(q);
+        yt_queue_play_current(&mut st);
+        for _ in 0..12 {
+            assert!(yt_queue_step(&mut st, 1));
+        }
+        assert!(yt_queue_is_live(&st));
+        // Précédente au début : reste sur la 1re
+        st.yt_queue.as_mut().unwrap().pos = 0;
+        assert!(yt_queue_step(&mut st, -1));
+        assert_eq!(st.yt_queue.as_ref().unwrap().pos, 0);
     }
 
     #[test]
@@ -1755,6 +1903,7 @@ impl Default for FullLiveState {
             custom_box_scroll_only_overflow: true,
             custom_box_saved_idx: None,
             custom_box_draft: None,
+            yt_queue: None,
             custom_topic_font_size: 22,
             custom_sub_font_size: 14,
             article: ArticleState::default(),
@@ -6199,6 +6348,92 @@ impl TelecommandeApp {
             });
     }
 
+    /// Barre de la playlist en cours : position, précédente / suivante, boucle, aléatoire, arrêt
+    fn yt_queue_bar(&mut self, ui: &mut egui::Ui) {
+        let Some((q, live)) = self.state.lock().ok().and_then(|st| st.yt_queue.clone().map(|q| (q, yt_queue_is_live(&st)))) else {
+            return;
+        };
+        let title = q.current().map(|(_, t)| t.clone()).unwrap_or_default();
+        let mut op: Option<&str> = None;
+        egui::Frame::none()
+            .fill(Color32::from_rgb(40, 16, 24))
+            .stroke(Stroke::new(1.2_f32, Color32::from_rgb(239, 68, 68)))
+            .rounding(Rounding::same(8.0))
+            .inner_margin(egui::Margin::same(8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!(
+                        "📃 PLAYLIST « {} » — vidéo {}/{}{}",
+                        q.title,
+                        q.pos + 1,
+                        q.order.len(),
+                        if live { "" } else { " (pas sur le live)" }
+                    ))
+                    .strong()
+                    .color(Color32::from_rgb(252, 165, 165)),
+                );
+                ui.add(egui::Label::new(RichText::new(format!("▶ {title}")).size(12.0).color(Color32::WHITE)).truncate());
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(q.pos > 0, egui::Button::new("⏮ Précédente")).clicked() {
+                        op = Some("prev");
+                    }
+                    let last = q.pos + 1 >= q.order.len() && !q.loop_all;
+                    if ui
+                        .add(egui::Button::new(RichText::new("⏭ Suivante").strong()))
+                        .on_hover_text(if last { "C'est la dernière : la playlist s'arrête" } else { "Passe à la vidéo suivante" })
+                        .clicked()
+                    {
+                        op = Some("next");
+                    }
+                    if !live && ui.button("▶ Reprendre ici").on_hover_text("Remet cette vidéo de la playlist sur le live").clicked() {
+                        op = Some("resume");
+                    }
+                    if ui.selectable_label(q.loop_all, "🔁 Boucle").on_hover_text("Recommence au début à la fin de la playlist").clicked() {
+                        op = Some("loop");
+                    }
+                    if ui.selectable_label(q.shuffle, "🔀 Aléatoire").on_hover_text("Les vidéos suivantes partent dans le désordre").clicked() {
+                        op = Some("shuffle");
+                    }
+                    if ui
+                        .add(egui::Button::new(RichText::new("⏹ Arrêter la playlist").color(Color32::WHITE)).fill(Color32::from_rgb(127, 29, 29)))
+                        .on_hover_text("La vidéo en cours continue, mais plus rien ne s'enchaîne après")
+                        .clicked()
+                    {
+                        op = Some("stop");
+                    }
+                });
+            });
+        let Some(op) = op else { return };
+        if let Ok(mut st) = self.state.lock() {
+            match op {
+                "prev" => {
+                    yt_queue_step(&mut st, -1);
+                }
+                "next" => {
+                    yt_queue_step(&mut st, 1);
+                }
+                "resume" => yt_queue_play_current(&mut st),
+                "loop" => {
+                    if let Some(q) = st.yt_queue.as_mut() {
+                        q.loop_all = !q.loop_all;
+                    }
+                }
+                "shuffle" => {
+                    if let Some(q) = st.yt_queue.as_mut() {
+                        q.shuffle = !q.shuffle;
+                        // La vidéo en cours reste ; seules les suivantes changent d'ordre
+                        let cur = q.order.get(q.pos).copied().unwrap_or(0);
+                        q.build_order(cur);
+                    }
+                }
+                _ => st.yt_queue = None,
+            }
+            save_state_json(&st);
+        }
+        self.video_paused_for = None;
+    }
+
     /// Bloc « 📺 Mes chaînes YouTube » : choisir une vidéo dans la liste de ses chaînes
     fn section_yt_channels(&mut self, ui: &mut egui::Ui) {
         let (cur_id, on_live) = self
@@ -6210,6 +6445,7 @@ impl TelecommandeApp {
             })
             .unwrap_or_default();
         let paused = self.video_is_paused();
+        self.yt_queue_bar(ui);
         let Some(action) = self.yt_channels.render(ui, &cur_id, on_live, paused) else { return };
         let (id, title, show) = match action {
             yt_channels::YtAction::Play(id, title) => (id, title, true),
@@ -6218,8 +6454,23 @@ impl TelecommandeApp {
                 self.toggle_video_pause();
                 return;
             }
+            yt_channels::YtAction::PlayPlaylist { id, title, videos, start } => {
+                if let Ok(mut st) = self.state.lock() {
+                    // On garde les réglages boucle / aléatoire de la playlist précédente
+                    let (loop_all, shuffle) = st.yt_queue.as_ref().map(|q| (q.loop_all, q.shuffle)).unwrap_or((false, false));
+                    let mut q = YtQueue { playlist_id: id, title, videos, loop_all, shuffle, ..Default::default() };
+                    q.build_order(start);
+                    st.yt_queue = Some(q);
+                    yt_queue_play_current(&mut st);
+                    save_state_json(&st);
+                }
+                self.video_paused_for = None;
+                return;
+            }
         };
         if let Ok(mut st) = self.state.lock() {
+            // Vidéo choisie à la main : la lecture de playlist s'arrête
+            st.yt_queue = None;
             st.video_source_type = "youtube".to_string();
             st.video_youtube_id = id;
             st.video_title = format!("🔴 {title}");
@@ -6645,7 +6896,7 @@ impl TelecommandeApp {
                 ActiveTool::Chrono => { self.render_debate_timer(ui); ui.add_space(6.0); }
                 ActiveTool::Urgences => { self.section_emergency_display(ui); ui.add_space(6.0); }
                 ActiveTool::Avertissement => { self.section_trigger_warning(ui); ui.add_space(6.0); }
-                ActiveTool::Video => { self.section_video(ui); ui.add_space(6.0); }
+                ActiveTool::Video => { self.section_video(ui); ui.add_space(4.0); self.yt_queue_bar(ui); ui.add_space(6.0); }
                 ActiveTool::Annonce => { self.section_annonce(ui); ui.add_space(6.0); }
                 ActiveTool::Presse => {
                     let t = self.state.lock().map(|st| st.article.title.clone()).unwrap_or_default();
@@ -7637,14 +7888,19 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             let _ = req.as_reader().take(4 * 1024).read_to_end(&mut body);
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&body) {
                 let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let failed = val.get("source").and_then(|v| v.as_str()) == Some("youtube-error");
                 if let Ok(mut st) = state.lock() {
                     let current = if st.video_source_type == "youtube" {
                         format!("yt:{}", st.video_youtube_id)
                     } else {
                         format!("file:{}", st.video_file_path)
                     };
+                    // Playlist en cours : on enchaîne la vidéo suivante (aussi quand une vidéo ne peut pas être lue)
+                    if key == current && yt_queue_is_live(&st) {
+                        yt_queue_step(&mut st, 1);
+                        save_state_json(&st);
                     // Les deux scènes peuvent l'envoyer : seule la vidéo encore à l'antenne est concernée
-                    if st.video_active && st.video_stop_at_end && key == current {
+                    } else if !failed && st.video_active && st.video_stop_at_end && key == current {
                         st.video_active = false;
                         st.branch_timestamp = now_secs();
                         save_state_json(&st);

@@ -121,6 +121,24 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 > - Les données sont rangées dans `youtube_chaines.json`, ignoré par Git. Les miniatures `i.ytimg.com/vi/<id>/mqdefault.jpg` sont chargées par le chargeur d'images d'egui_extras (`install_image_loaders`, ajouté en 2.10.0 : avant, aucune image ne s'affichait dans la régie).
 > - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_resolve -- --ignored --nocapture`.
 >
+> **Playlists YouTube (2.14.0, `src/yt_channels.rs`)** :
+> - **Lecture des pages** : `fetch_page()` (cookie `SOCS=CAI` et en-tête de navigateur), puis `initial_data()` extrait le JSON `var ytInitialData = …;</script>`. `find_all()` y cherche les `lockupViewModel` :
+>   - page `channel/<UC…>/playlists` → `fetch_channel_playlists()` : `contentType` `LOCKUP_CONTENT_TYPE_PLAYLIST` ou `…_PODCAST`. Garde `contentId` (id de playlist), titre, pastille de la miniature (« 12 vidéos ») et miniature. Environ 30 playlists, la première page de l'onglet ;
+>   - page `playlist?list=<id>` → `fetch_playlist()` : `contentType` `LOCKUP_CONTENT_TYPE_VIDEO`. Garde l'id de la vidéo, son titre, sa chaîne (1re ligne de métadonnées) et sa durée (pastille). Environ 100 vidéos, sans pages suivantes. Le titre vient de `pageHeaderViewModel`, sinon de `og:title`.
+> - Refusées avec un message clair : les Mix (`RD…`), `WL` et `LL` (privées), et une playlist sans vidéo lisible (privée ou lien faux).
+> - `playlist_id_from()` reconnaît `list=` dans un lien de playlist ou de vidéo, ou un id `PL`/`OL`/`UU`/`FL` seul.
+> - Données : `YtLibrary.playlists` (`YtPlaylist` : id, titre, chaîne d'origine, vidéos, date d'actualisation). La sélection vaut `pl:<id>` pour une playlist enregistrée, ou `__apercu` pour une playlist regardée sans l'enregistrer (`preview`, en mémoire seulement). Les listes des chaînes sont gardées en mémoire (`channel_playlists`), pas sur disque. `YtVideo.duration` a été ajouté (vide pour les vidéos de chaîne).
+> - Interface : le bouton « 📃 Playlists de la chaîne » ouvre `render_channel_playlists()`, qui affiche « ✅ N playlists publiques » ou « ❌ aucune playlist publique ». Chaque playlist a ➕ Enregistrer / 👁 Voir, ou ✅ Enregistrée / 👁 Voir / 🗑️ Supprimer (avec confirmation). Les modifications passent par `Op` et `apply_op()` après l'affichage.
+> - **Lecture enchaînée** (`main.rs`) : `YtAction::PlayPlaylist` crée `FullLiveState.yt_queue` (`YtQueue` : vidéos, ordre, position, `loop_all`, `shuffle`). Le mélange se fait par Fisher-Yates avec un xorshift, la vidéo choisie reste en tête.
+>   - `/video_ended` : si la vidéo finie est celle de la playlist (`yt_queue_is_live`), `yt_queue_step(+1)` lance la suivante. À la fin, elle recommence en boucle, ou bien la playlist s'arrête et la vidéo quitte le live. Tout se passe dans le serveur HTTP, donc ça marche régie réduite.
+>   - Une vidéo illisible (`onError` du lecteur, source `youtube-error`) fait passer à la suivante. Hors playlist, elle ne retire rien du live.
+>   - Choisir une vidéo à la main (`YtAction::Play` / `Load`) arrête la playlist.
+>   - La barre `yt_queue_bar()` (⏮ ⏭, ▶ Reprendre ici, 🔁, 🔀, ⏹) s'affiche dans le bloc des chaînes et dans 🟢 En cours.
+> - **Scènes** : avec `yt_queue`, le lecteur est créé sans `loop` et avec `autoplay=1`, quels que soient les réglages YouTube. Dans `stage_subtitles.js` :
+>   - la fin peut de nouveau être signalée à chaque nouvelle commande `video_cmd_id` ;
+>   - une « fin » reçue moins de 4 s après un changement de vidéo est ignorée, car elle vient encore de l'ancien lecteur.
+> - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_playlists -- --ignored --nocapture`.
+>
 > **Moteur de diffusion (2.9.0, `src/stream_engine.rs`)** : YouTube seulement pour l'instant (`live_destinations`).
 > - **FFmpeg ≥ 8** est requis pour le filtre `gfxcapture` (Windows Graphics Capture). `detect_ffmpeg` cherche dans l'ordre : le dossier de la régie, le `PATH`, puis `imageio_ffmpeg` dans les dossiers Python. Il vérifie la présence de `gfxcapture` dans `-filters`.
 > - **Image** : `gfxcapture=hwnd=…` (avec recadrage `crop_*`) → `hwdownload,format=bgra` → `scale` (garde les proportions) → `pad` → `setsar=1` → `fps` → `nv12`. La fenêtre est trouvée par `find_visible_window`, sur son titre exact et visible : TikTok LIVE Studio crée des fenêtres cachées du même nom, que WGC refuse (`0x80070057`). Une fenêtre réduite ne donne aucune image. `unminimize` essaie `ShowWindow(SW_SHOWNOACTIVATE)`, puis `WM_SYSCOMMAND/SC_RESTORE`, car TikTok LIVE Studio (Electron) ignore `ShowWindow` venant d'un autre processus. `tick()` refait cette vérification chaque seconde pendant la diffusion.

@@ -1760,8 +1760,8 @@
                         vidPlayer.style.display = "none";
                         ytPlayer.style.display = "block";
                         const ytId = st.video_youtube_id;
-                        const autoplay = st.video_yt_autoplay !== false ? 1 : 0;
-                        const loop = st.video_yt_loop ? 1 : 0;
+                        const autoplay = (st.video_yt_autoplay !== false || st.yt_queue) ? 1 : 0; // playlist : chaque vidéo démarre seule
+                        const loop = (st.video_yt_loop && !st.yt_queue) ? 1 : 0; // playlist : pas de boucle, pour enchaîner
                         const controls = st.video_yt_controls !== false ? 1 : 0;
                         const mute = st.video_yt_mute ? 1 : 0;
                         const targetSrc = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=${autoplay}&loop=${loop}&playlist=${ytId}&controls=${controls}&mute=${mute}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`;

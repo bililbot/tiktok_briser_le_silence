@@ -54,6 +54,10 @@
         if ((d.event === "onStateChange" && d.info === 0) || (d.info && d.info.playerState === 0)) {
             if (typeof window.notifyVideoEnded === "function") window.notifyVideoEnded("youtube");
         }
+        // Vidéo illisible (intégration interdite par son auteur, supprimée…) : une playlist passe à la suivante
+        if (d.event === "onError") {
+            if (typeof window.notifyVideoEnded === "function") window.notifyVideoEnded("youtube-error");
+        }
         if (!d.info) return;
         ytLastMsg = performance.now();
         if (typeof d.info.currentTime === "number") { ytTime = d.info.currentTime; ytTimeAt = performance.now(); }
@@ -187,6 +191,9 @@
     const VL_EXTRA_IDS = ["thanksBubble", "debateTimer", "jingleVideoOverlay"];
     let vlActive = false, vlSnapshot = null, vlResetId = null;
     let vlVideoKey = "", vlEndedSent = "", vlLoop = false;
+    // Commande de lecture en cours, et moment où la vidéo a changé : pendant 4 s, une « fin » reçue vient
+    // encore de l'ancienne vidéo (l'ancien lecteur répond avant d'être remplacé) et ne compte pas
+    let vlCmdId = -1, vlChangedAt = 0;
 
     function vlFormat() { return (typeof STAGE_FORMAT !== "undefined" ? STAGE_FORMAT : "16_9") + "_video"; }
     function vlIds() { return typeof WIDGET_IDS !== "undefined" ? WIDGET_IDS : []; }
@@ -250,6 +257,7 @@
     window.notifyVideoEnded = function (src) {
         // vlVideoKey n'est rempli que si une vidéo est sur le live
         if (vlLoop || !vlVideoKey || vlEndedSent === vlVideoKey) return;
+        if (performance.now() - vlChangedAt < 4000) return;
         vlEndedSent = vlVideoKey;
         fetch("http://127.0.0.1:8765/video_ended", { method: "POST", body: JSON.stringify({ key: vlVideoKey, source: src }) }).catch(() => {});
     };
@@ -257,9 +265,15 @@
     window.updateVideoLayout = function (st) {
         const on = !!st.video_active;
         const yt = st.video_source_type === "youtube";
-        vlLoop = yt ? !!st.video_yt_loop : false;
+        // En playlist, la vidéo ne boucle pas : sa fin fait partir la suivante
+        vlLoop = yt ? (!!st.video_yt_loop && !st.yt_queue) : false;
         const key = on ? (yt ? "yt:" + (st.video_youtube_id || "") : "file:" + (st.video_file_path || "")) : "";
-        if (key !== vlVideoKey) { vlVideoKey = key; vlEndedSent = ""; }
+        // Nouvelle vidéo, ou même vidéo relancée (commande « play ») : sa fin pourra de nouveau être signalée
+        const cmd = st.video_cmd_id || 0;
+        if (key !== vlVideoKey || cmd !== vlCmdId) {
+            if (key !== vlVideoKey) vlChangedAt = performance.now();
+            vlVideoKey = key; vlCmdId = cmd; vlEndedSent = "";
+        }
 
         const want = on && st.video_auto_layout !== false;
         const fromRegie = (st.stage_layouts || {})[vlFormat()] || {};

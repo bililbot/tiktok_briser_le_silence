@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.13.0** : le nom et la version.
+- **LIVE RÉGIE v2.14.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -187,6 +187,31 @@ Dans **🖼️ Contenus**, sous le bloc Vidéo, le bloc **📺 Mes chaînes YouT
 4. **🔍** cherche un titre dans toutes tes chaînes. **☆** met une vidéo dans tes **⭐ Favoris**.
 
 Les listes se mettent à jour à l'ouverture de la régie ou avec **🔄 Actualiser**. YouTube ne donne que les 15 dernières vidéos d'une chaîne, mais la régie garde aussi celles qu'elle a déjà vues, jusqu'à 60 par chaîne. Pour une vidéo plus ancienne, colle son lien ; mets en favori celles que tu veux retrouver.
+
+### Tes playlists YouTube
+
+**Vérifier si une chaîne a des playlists** : clique sur la chaîne, puis sur **📃 Playlists de la chaîne**. La régie affiche « ✅ 3 playlists publiques sur cette chaîne » avec leur liste, ou « ❌ Cette chaîne n'a aucune playlist publique ». **🔄** vérifie à nouveau.
+
+Pour chaque playlist de la liste :
+- **➕ Enregistrer** l'ajoute à tes playlists : elle apparaît en puce **📃 Nom (nombre de vidéos)** à côté de tes chaînes ;
+- **👁 Voir** montre ses vidéos sans l'enregistrer (puce **👁 … (aperçu)**). Tu peux l'enregistrer ensuite avec **➕ Enregistrer cette playlist**, ou fermer l'aperçu ;
+- une playlist déjà enregistrée affiche **✅ Enregistrée**, avec **🗑️ Supprimer** pour la retirer (la régie demande confirmation).
+
+**Ajouter une playlist d'une autre chaîne** : colle son lien (`youtube.com/playlist?list=…`, ou le lien d'une vidéo ouverte dans la playlist) dans le champ du haut ; le bouton devient **➕ Ajouter la playlist**.
+
+**Lire une playlist sur le live** : clique sur sa puce, puis :
+- **▶ Lire toute la playlist** commence à la 1re vidéo ;
+- **▶ Sur le live** à côté d'une vidéo commence à cette vidéo.
+
+À la fin de chaque vidéo, la suivante part toute seule, même si la régie est réduite. Une barre **📃 PLAYLIST « … » — vidéo 3/12** apparaît dans le bloc des chaînes et dans 🟢 En cours :
+- **⏮ Précédente / ⏭ Suivante** ;
+- **🔁 Boucle** : recommence au début à la fin. Sans boucle, la vidéo quitte le live après la dernière ;
+- **🔀 Aléatoire** : les vidéos suivantes partent dans le désordre ;
+- **⏹ Arrêter la playlist** : la vidéo en cours continue, mais plus rien ne s'enchaîne. Choisir une autre vidéo à la main arrête aussi la playlist.
+
+La pause, la vidéo centrée et « vidéo seule » marchent comme d'habitude. Une vidéo que son auteur interdit d'intégrer est sautée automatiquement. Pendant une playlist, les vidéos ne bouclent pas et démarrent toutes seules, même si ces options YouTube sont réglées autrement.
+
+**Limites** : environ 100 vidéos lues par playlist, et environ 30 playlists affichées par chaîne. Les playlists **privées** (dont « À regarder plus tard » et « J'aime ») et les **Mix** automatiques ne peuvent pas être lus. Passe une playlist privée en **Non répertoriée** sur YouTube : elle reste invisible pour le public, mais la régie peut la lire avec son lien.
 
 ### Pendant la vidéo : disposition spéciale, puis retour à la normale
 Dans le bloc Vidéo, le volet **🎞️ Pendant la vidéo** règle ce qui se passe le temps d'une vidéo :

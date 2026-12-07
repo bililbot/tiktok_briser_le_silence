@@ -11,6 +11,22 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.14.0] — 2026-12-07
+
+### Nouveautés
+- **📃 Playlists de la chaîne** (bloc 📺 Mes chaînes et playlists YouTube) : pour une chaîne enregistrée, la régie vérifie si elle a des playlists publiques. Elle affiche « ✅ N playlists publiques » avec leur liste, ou « ❌ aucune playlist publique ».
+  - **➕ Enregistrer** : la playlist rejoint tes chaînes, en puce 📃 ;
+  - **👁 Voir** : ses vidéos, sans l'enregistrer ;
+  - **🗑️ Supprimer** (avec confirmation) : la retire de tes playlists.
+- **Ajout d'une playlist par son lien**, même d'une autre chaîne : le bouton devient « ➕ Ajouter la playlist ».
+- **Lecture enchaînée** : « ▶ Lire toute la playlist », ou « ▶ Sur le live » à partir d'une vidéo. La suivante part toute seule à la fin de chaque vidéo, même régie réduite. Une barre de playlist apparaît dans le bloc des chaînes et dans 🟢 En cours : ⏮ ⏭, 🔁 boucle, 🔀 aléatoire, ⏹ arrêter.
+- Une vidéo qui ne peut pas être intégrée est sautée automatiquement pendant une playlist.
+- Les vidéos de playlist affichent leur durée ; la recherche 🔍 couvre aussi les playlists.
+
+### Limites connues
+- Environ 100 vidéos par playlist, et environ 30 playlists affichées par chaîne.
+- Les playlists privées et les Mix automatiques ne peuvent pas être lus.
+
 ## [2.13.0] — 2026-12-07
 
 ### Nouveautés

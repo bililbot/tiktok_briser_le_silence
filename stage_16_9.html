@@ -1967,12 +1967,18 @@
                         // Lecteur YouTube : commandes par l'API de l'iframe
                         const t = ytCurrentTime();
                         if (st.video_cmd_action === "toggle_play") ytCommand(ytIsPlaying() ? "pauseVideo" : "playVideo");
+                        else if (st.video_cmd_action === "pause") ytCommand("pauseVideo");
+                        else if (st.video_cmd_action === "resume") ytCommand("playVideo");
                         else if (st.video_cmd_action === "seek_back") ytCommand("seekTo", [Math.max(0, t - 10), true]);
                         else if (st.video_cmd_action === "seek_fwd") ytCommand("seekTo", [t + 10, true]);
                         else if (st.video_cmd_action === "restart") { ytCommand("seekTo", [0, true]); ytCommand("playVideo"); }
                     } else if (st.video_cmd_action === "toggle_play") {
                         if (vidPlayer.paused) vidPlayer.play().catch(() => {});
                         else vidPlayer.pause();
+                    } else if (st.video_cmd_action === "pause") {
+                        vidPlayer.pause();
+                    } else if (st.video_cmd_action === "resume") {
+                        vidPlayer.play().catch(() => {});
                     } else if (st.video_cmd_action === "seek_back") {
                         vidPlayer.currentTime = Math.max(0, vidPlayer.currentTime - 10);
                     } else if (st.video_cmd_action === "seek_fwd") {

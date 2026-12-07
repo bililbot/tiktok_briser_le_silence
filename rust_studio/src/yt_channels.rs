@@ -188,6 +188,8 @@ pub enum YtAction {
     Play(String, String),
     /// Préparer sans afficher
     Load(String, String),
+    /// Pause / reprise de la vidéo à l'antenne
+    TogglePause,
 }
 
 pub struct YtChannels {
@@ -313,7 +315,7 @@ impl YtChannels {
     }
 
     /// Bloc « 📺 Mes chaînes YouTube ». `current_id` : vidéo YouTube chargée sur la scène.
-    pub fn render(&mut self, ui: &mut egui::Ui, current_id: &str, video_on_live: bool) -> Option<YtAction> {
+    pub fn render(&mut self, ui: &mut egui::Ui, current_id: &str, video_on_live: bool, paused: bool) -> Option<YtAction> {
         self.process_inbox();
         let busy = self.busy.load(Ordering::SeqCst) > 0;
         if busy {
@@ -487,14 +489,31 @@ impl YtChannels {
                                         ui.add(egui::Label::new(RichText::new(&v.title).strong().size(12.0).color(Color32::WHITE)).wrap());
                                         let mut meta = format!("{} · {}", v.channel, v.date_fr());
                                         if playing {
-                                            meta.push_str(if video_on_live { "  ·  🔴 sur le live" } else { "  ·  📋 chargée" });
+                                            meta.push_str(match (video_on_live, paused) {
+                                                (true, true) => "  ·  ⏸ en pause sur le live",
+                                                (true, false) => "  ·  🔴 sur le live",
+                                                _ => "  ·  📋 chargée",
+                                            });
                                         }
                                         ui.label(RichText::new(meta).size(10.5).color(Color32::from_rgb(156, 163, 175)));
                                         ui.horizontal_wrapped(|ui| {
-                                            let play = egui::Button::new(RichText::new("▶ Sur le live").strong().color(Color32::WHITE))
-                                                .fill(Color32::from_rgb(185, 28, 28));
-                                            if ui.add(play).clicked() {
-                                                action = Some(YtAction::Play(v.id.clone(), v.title.clone()));
+                                            if playing && video_on_live {
+                                                // Vidéo à l'antenne : pause / reprise
+                                                let (t, c) = if paused {
+                                                    ("▶ Reprendre", Color32::from_rgb(22, 163, 74))
+                                                } else {
+                                                    ("⏸ Pause", Color32::from_rgb(202, 138, 4))
+                                                };
+                                                let b = egui::Button::new(RichText::new(t).strong().color(Color32::WHITE)).fill(c);
+                                                if ui.add(b).clicked() {
+                                                    action = Some(YtAction::TogglePause);
+                                                }
+                                            } else {
+                                                let play = egui::Button::new(RichText::new("▶ Sur le live").strong().color(Color32::WHITE))
+                                                    .fill(Color32::from_rgb(185, 28, 28));
+                                                if ui.add(play).clicked() {
+                                                    action = Some(YtAction::Play(v.id.clone(), v.title.clone()));
+                                                }
                                             }
                                             if ui.button("📋 Charger").on_hover_text("Prépare la vidéo sans l'afficher").clicked() {
                                                 action = Some(YtAction::Load(v.id.clone(), v.title.clone()));

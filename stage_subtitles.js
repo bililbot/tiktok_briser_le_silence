@@ -183,6 +183,8 @@
     document.head.appendChild(vlCss);
 
     const VL_PROPS = ["left", "top", "width", "height", "bottom", "right"];
+    // Éléments qui peuvent surgir sur la scène sans être des encarts déplaçables
+    const VL_EXTRA_IDS = ["thanksBubble", "debateTimer", "jingleVideoOverlay"];
     let vlActive = false, vlSnapshot = null, vlResetId = null;
     let vlVideoKey = "", vlEndedSent = "", vlLoop = false;
 
@@ -279,10 +281,15 @@
             vlApply(vlDefault());
         }
 
-        const hide = new Set(on ? (st.video_hide_during || []) : []);
-        vlIds().forEach(id => {
+        // « Vidéo seule » (par défaut) : rien d'autre n'apparaît pendant la lecture, ni les encarts déjà affichés,
+        // ni ceux qui surgiraient (remerciements, chrono, jingle vidéo). Le bouclier anti-raid reste visible.
+        const solo = on && st.video_solo !== false;
+        const keep = new Set(["videoWidget", "subtitleWidget"]);
+        const ids = vlIds().concat(VL_EXTRA_IDS);
+        const hide = new Set(on ? (solo ? ids.filter(id => !keep.has(id)) : (st.video_hide_during || [])) : []);
+        ids.forEach(id => {
             const el = document.getElementById(id);
-            if (el && id !== "videoWidget" && id !== "subtitleWidget") el.classList.toggle("vl-hidden", hide.has(id));
+            if (el && !keep.has(id)) el.classList.toggle("vl-hidden", hide.has(id));
         });
     };
 

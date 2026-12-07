@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.10.0** : le nom et la version.
+- **LIVE RÉGIE v2.11.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -190,7 +190,8 @@ Les listes se mettent à jour à l'ouverture de la régie ou avec **🔄 Actuali
 ### Pendant la vidéo : disposition spéciale, puis retour à la normale
 Dans le bloc Vidéo, le volet **🎞️ Pendant la vidéo** règle ce qui se passe le temps d'une vidéo :
 - **Disposition spéciale** (cochée par défaut) : la vidéo passe en grand au centre. Pour une autre disposition, **déplace et redimensionne les encarts directement sur la scène pendant une vidéo** : la régie s'en souvient pour les vidéos suivantes. **↺ Disposition vidéo par défaut** efface cette disposition.
-- **Masquer le temps de la vidéo** : coche les encarts à cacher (annonce, question épinglée, presse…).
+- **🎬 Vidéo seule à l'écran** (cochée par défaut) : pendant la lecture, **rien d'autre n'apparaît sur la scène** : ni les encarts déjà affichés, ni les remerciements, le chrono ou les jingles vidéo qui surgiraient. Seul le **bouclier anti-raid** reste toujours visible. Décoche-la pour choisir toi-même les encarts à cacher (annonce, question épinglée, presse…).
+- **⏸ Pause / ▶ Reprendre** : le gros bouton sous « Afficher la vidéo » met la vidéo du live en pause, puis la relance. Il marche pour YouTube comme pour les fichiers, et se trouve aussi dans 🟢 En cours et dans 📺 Mes chaînes YouTube.
 - **Retirer la vidéo du live quand elle se termine** (coché par défaut, sauf si « Boucle » est cochée).
 
 Quand la vidéo s'arrête (F12, bouton ou fin de la vidéo), **chaque encart reprend exactement sa place d'avant** et les encarts masqués réapparaissent.

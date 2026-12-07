@@ -11,6 +11,12 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.11.0] — 2026-12-07
+
+### Nouveautés
+- **⏸ Pause / ▶ Reprendre** : un gros bouton sous « Afficher la vidéo » dès qu'une vidéo est sur le live, pour YouTube comme pour les fichiers. Il apparaît aussi dans l'onglet 🟢 En cours et sur la vidéo en cours dans 📺 Mes chaînes YouTube.
+- **🎬 Vidéo seule à l'écran** (volet 🎞️ Pendant la vidéo, coché par défaut) : pendant la lecture, la vidéo reste centrée et **rien d'autre n'apparaît sur la scène**, ni les encarts déjà affichés, ni ceux qui surgiraient (remerciements, chrono, jingles vidéo). Tout réapparaît quand la vidéo s'arrête ou se termine. Le **bouclier anti-raid** reste toujours visible. Décoche l'option pour choisir toi-même les encarts à cacher.
+
 ## [2.10.0] — 2026-12-07
 
 ### Nouveautés

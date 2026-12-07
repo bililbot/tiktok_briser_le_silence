@@ -666,7 +666,10 @@ pub struct FullLiveState {
     /// Quand la vidéo se termine (fin signalée par une scène sur /video_ended), elle est retirée du live
     #[serde(default = "default_true")]
     pub video_stop_at_end: bool,
-    /// Encarts masqués le temps de la vidéo (identifiants des encarts des scènes)
+    /// « Vidéo seule » : pendant la lecture, rien d'autre n'apparaît sur les scènes (sauf le bouclier anti-raid)
+    #[serde(default = "default_true")]
+    pub video_solo: bool,
+    /// Encarts masqués le temps de la vidéo quand « vidéo seule » est décoché (identifiants des encarts des scènes)
     #[serde(default)]
     pub video_hide_during: Vec<String>,
     /// Incrémenté par « Disposition vidéo par défaut » : les scènes reprennent la vidéo en grand
@@ -1516,6 +1519,7 @@ impl Default for FullLiveState {
             video_yt_mute: false,
             video_auto_layout: true,
             video_stop_at_end: true,
+            video_solo: true,
             video_hide_during: Vec::new(),
             video_layout_reset_id: 0,
             music_hud_visible: true,
@@ -1710,6 +1714,8 @@ struct TelecommandeApp {
     stream_ui: StreamTabUi,
     stream_engine: stream_engine::StreamEngine,
     yt_channels: yt_channels::YtChannels,
+    /// Vidéo mise en pause depuis la régie (clé `yt:<id>` ou `file:<chemin>`) : sert au libellé Pause / Reprendre
+    video_paused_for: Option<String>,
     tiktok_studio_open: bool,
     last_tiktok_check: Instant,
 }
@@ -1745,6 +1751,7 @@ impl TelecommandeApp {
             stream_ui: StreamTabUi::default(),
             stream_engine: stream_engine::StreamEngine::default(),
             yt_channels: yt_channels::YtChannels::new(),
+            video_paused_for: None,
             tiktok_studio_open: tiktok_studio_window().is_some(),
             last_tiktok_check: Instant::now(),
         };
@@ -1959,6 +1966,56 @@ impl TelecommandeApp {
             st.video_cmd_id += 1;
             st.video_cmd_action = action.to_string();
             save_state_json(&st);
+        }
+    }
+
+    /// Clé de la vidéo à l'antenne (`yt:<id>` ou `file:<chemin>`), None si aucune vidéo n'est sur le live
+    fn live_video_key(&self) -> Option<String> {
+        let st = self.state.lock().ok()?;
+        if !st.video_active {
+            return None;
+        }
+        Some(if st.video_source_type == "youtube" {
+            format!("yt:{}", st.video_youtube_id)
+        } else {
+            format!("file:{}", st.video_file_path)
+        })
+    }
+
+    /// Vrai si la vidéo à l'antenne a été mise en pause depuis la régie
+    fn video_is_paused(&self) -> bool {
+        match (self.live_video_key(), &self.video_paused_for) {
+            (Some(k), Some(p)) => &k == p,
+            _ => false,
+        }
+    }
+
+    /// Pause / reprise de la vidéo à l'antenne (YouTube ou fichier)
+    fn toggle_video_pause(&mut self) {
+        let Some(key) = self.live_video_key() else { return };
+        if self.video_is_paused() {
+            self.video_paused_for = None;
+            self.send_video_cmd("resume");
+        } else {
+            self.video_paused_for = Some(key);
+            self.send_video_cmd("pause");
+        }
+    }
+
+    /// Gros bouton ⏸ Pause / ▶ Reprendre, affiché quand une vidéo est sur le live
+    fn video_pause_button(&mut self, ui: &mut egui::Ui, width: f32) {
+        if self.live_video_key().is_none() {
+            return;
+        }
+        let paused = self.video_is_paused();
+        let (txt, col) = if paused {
+            ("▶ REPRENDRE LA VIDÉO", Color32::from_rgb(22, 163, 74))
+        } else {
+            ("⏸ PAUSE", Color32::from_rgb(202, 138, 4))
+        };
+        let b = egui::Button::new(RichText::new(txt).strong().size(13.0).color(Color32::WHITE)).fill(col);
+        if ui.add_sized([width, 30.0], b).on_hover_text("Met la vidéo du live en pause ou la relance").clicked() {
+            self.toggle_video_pause();
         }
     }
 
@@ -3644,6 +3701,10 @@ impl TelecommandeApp {
                                 save_state_json(&st);
                             }
                         }
+                        if vid_active {
+                            ui.add_space(3.0);
+                            self.video_pause_button(ui, ui.available_width());
+                        }
 
                         ui.add_space(4.0);
                         self.render_subtitles_controls(ui);
@@ -3882,7 +3943,7 @@ impl TelecommandeApp {
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
                             if ui.button("⏯️ Play / Pause Vidéo").clicked() {
-                                self.send_video_cmd("toggle_play");
+                                self.toggle_video_pause();
                             }
                             if ui.button("⏪ -10s").clicked() {
                                 self.send_video_cmd("seek_back");
@@ -5380,13 +5441,14 @@ impl TelecommandeApp {
     // =========================================================
     /// Réglages « Pendant la vidéo » : disposition des encarts le temps de la vidéo, retour à l'état d'avant
     fn render_video_layout_controls(&mut self, ui: &mut egui::Ui) {
-        let (mut auto_layout, mut stop_at_end, hide_during, has_custom) = {
+        let (mut auto_layout, mut stop_at_end, hide_during, has_custom, mut solo) = {
             let st = self.state.lock().unwrap();
             (
                 st.video_auto_layout,
                 st.video_stop_at_end,
                 st.video_hide_during.clone(),
                 st.stage_layouts.keys().any(|k| k.ends_with("_video")),
+                st.video_solo,
             )
         };
         egui::CollapsingHeader::new(RichText::new("🎞️ Pendant la vidéo").strong().size(11.5))
@@ -5402,9 +5464,15 @@ impl TelecommandeApp {
                     .on_hover_text("Sauf si « Boucle » est cochée")
                     .changed();
 
+                changed |= ui
+                    .checkbox(&mut solo, "🎬 Vidéo seule à l'écran : rien d'autre n'apparaît pendant la lecture (recommandé)")
+                    .on_hover_text("Encarts, remerciements, chrono et jingles vidéo sont cachés le temps de la vidéo, puis réapparaissent. Le bouclier anti-raid reste toujours visible.")
+                    .changed();
+
                 ui.add_space(3.0);
-                ui.label(RichText::new("Masquer le temps de la vidéo :").size(11.0).color(Color32::from_rgb(209, 213, 219)));
                 let mut hide = hide_during.clone();
+                if !solo {
+                ui.label(RichText::new("Masquer le temps de la vidéo :").size(11.0).color(Color32::from_rgb(209, 213, 219)));
                 ui.horizontal_wrapped(|ui| {
                     for (id, label) in [
                         ("customBoxWidget", "📢 Annonce"),
@@ -5426,6 +5494,7 @@ impl TelecommandeApp {
                         }
                     }
                 });
+                }
 
                 ui.add_space(3.0);
                 ui.label(
@@ -5451,6 +5520,7 @@ impl TelecommandeApp {
                     if let Ok(mut st) = self.state.lock() {
                         st.video_auto_layout = auto_layout;
                         st.video_stop_at_end = stop_at_end;
+                        st.video_solo = solo;
                         st.video_hide_during = hide;
                         save_state_json(&st);
                     }
@@ -5468,10 +5538,15 @@ impl TelecommandeApp {
                 (if yt { st.video_youtube_id.clone() } else { String::new() }, st.video_active && yt)
             })
             .unwrap_or_default();
-        let Some(action) = self.yt_channels.render(ui, &cur_id, on_live) else { return };
+        let paused = self.video_is_paused();
+        let Some(action) = self.yt_channels.render(ui, &cur_id, on_live, paused) else { return };
         let (id, title, show) = match action {
             yt_channels::YtAction::Play(id, title) => (id, title, true),
             yt_channels::YtAction::Load(id, title) => (id, title, false),
+            yt_channels::YtAction::TogglePause => {
+                self.toggle_video_pause();
+                return;
+            }
         };
         if let Ok(mut st) = self.state.lock() {
             st.video_source_type = "youtube".to_string();

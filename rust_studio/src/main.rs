@@ -4558,7 +4558,8 @@ impl TelecommandeApp {
                 ui.label(
                     RichText::new(
                         "Affiche sur la scène les paroles de Spotify, qui défilent avec la musique. Dans Spotify, montre les paroles \
-                         (bloc « Paroles » du panneau de droite, ou vue Paroles avec le bouton 🎤) et laisse la fenêtre ouverte \
+                         (le mieux : la vue des paroles agrandie, qui occupe toute la fenêtre ; sinon le bloc « Paroles » \
+                         du panneau de droite) et laisse la fenêtre ouverte \
                          (elle peut rester derrière les autres ; si elle est réduite, la régie la réaffiche).",
                     )
                     .size(11.0)

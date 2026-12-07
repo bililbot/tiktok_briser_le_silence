@@ -180,6 +180,8 @@ struct Node {
 
 /// Marge autour des paroles (px)
 const LYRICS_MARGIN: i32 = 16;
+/// Bordure de la fenêtre Spotify retirée quand les paroles l'occupent entière (‰)
+const FULL_WINDOW_BORDER: u32 = 12;
 
 /// Choisit les paroles et renvoie le recadrage en ‰ de `win` : la zone des lignes de paroles,
 /// avec une petite marge, réduite à ce qui est visible dans leur conteneur
@@ -221,7 +223,16 @@ fn pick_lyrics_frame(nodes: &[Node], win: Rect) -> Option<([u32; 4], usize)> {
     let zone = Rect { l: bbox.l - m, t: bbox.t - m, r: bbox.r + m, b: bbox.b + m };
     let c = zone.intersect(&nodes[best].clip).intersect(&win);
     let (w, h) = ((win.r - win.l) as f64, (win.b - win.t) as f64);
-    if c.is_empty() || w < 50.0 || h < 50.0 || ((c.r - c.l) as f64) < w * 0.08 || ((c.b - c.t) as f64) < h * 0.08 {
+    if w < 50.0 || h < 50.0 {
+        return None;
+    }
+    if c.is_empty() || ((c.r - c.l) as f64) < w * 0.08 || ((c.b - c.t) as f64) < h * 0.08 {
+        // Vue « paroles agrandies » de Spotify : les lignes prennent presque toute la largeur de la fenêtre,
+        // mais Spotify donne des positions décalées en hauteur. Toute la fenêtre est alors occupée par les
+        // paroles : on la prend entière, moins sa bordure.
+        if ((bbox.r - bbox.l) as f64) >= w * 0.6 {
+            return Some(([FULL_WINDOW_BORDER; 4], *n));
+        }
         return None;
     }
     let pm = |v: i32, len: f64| ((v as f64 / len) * 1000.0).round().clamp(0.0, 950.0) as u32;
@@ -614,6 +625,25 @@ mod tests {
         assert_eq!(lines, 12);
         // Lignes de 700 à 900 px, plus 16 px de marge ; en hauteur, la partie visible (100 à 600)
         assert_eq!(crop, [684, 125, 84, 250]);
+
+        // Vue agrandie : lignes larges mais annoncées au-dessus de la fenêtre -> fenêtre entière
+        let mut big = vec![node(None, 0, 0, 1000, 800, 0)];
+        big.push(node(Some(0), 0, -2000, 1000, -1100, 0)); // zone qui défile, mal placée
+        big[1].clip = big[1].clip.intersect(&win);
+        let cont = big.len();
+        big.push(node(Some(1), 80, -1700, 920, 4000, 0));
+        big[cont].clip = big[cont].clip.intersect(&big[1].clip);
+        for i in 0..20 {
+            let line = big.len();
+            big.push(node(Some(cont), 80, -1700 + i * 60, 920, -1650 + i * 60, 0));
+            big.push(node(Some(line), 80, -1700 + i * 60, 900, -1650 + i * 60, 30));
+        }
+        assert_eq!(pick_lyrics_frame(&big, win).unwrap().0, [FULL_WINDOW_BORDER; 4]);
+        // Mais des lignes étroites (bloc du panneau de droite) hors de vue : rien
+        for n in big.iter_mut().skip(2) {
+            n.own.r = n.own.l + 250;
+        }
+        assert!(pick_lyrics_frame(&big, win).is_none());
         assert!(before < nodes.len());
     }
 }

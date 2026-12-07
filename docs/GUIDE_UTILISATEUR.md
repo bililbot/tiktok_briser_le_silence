@@ -290,6 +290,7 @@ Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met les
 
 Bon à savoir :
 - La fenêtre Spotify doit rester **ouverte**. Elle peut être cachée derrière d'autres fenêtres. Si tu la réduis, la régie la réaffiche (sans lui donner le focus), car Windows ne peut pas capturer une fenêtre réduite.
+- **Le plus simple : agrandis les paroles dans Spotify** (la vue des paroles qui occupe toute la fenêtre). La régie prend alors toute la fenêtre, moins sa bordure. Si tu fais défiler les paroles à la main, Spotify arrête de suivre la chanson et affiche **Synchroniser** : clique dessus pour qu'elles suivent à nouveau.
 - Dans le panneau de droite, le bloc Paroles dépasse souvent en bas : fais défiler le panneau pour le voir en entier, le cadre s'agrandit avec.
 - L'encart se **cache tout seul** sur le live quand il n'y a pas de paroles à montrer : morceau sans paroles (Spotify le dit), ou paroles plus visibles dans Spotify depuis quelques secondes. Il revient dès que les paroles réapparaissent.
 - C'est exactement ce que Spotify affiche qui passe sur le live, avec sa couleur de fond qui change à chaque morceau. Quand Spotify n'a pas de paroles, c'est son message « pas de paroles » qui s'affiche : masque l'encart.

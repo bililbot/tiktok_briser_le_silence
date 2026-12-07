@@ -8063,6 +8063,14 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                 .and_then(|s| s.split('&').next())
                 .and_then(|s| s.parse::<u64>().ok())
                 .unwrap_or(0);
+            // Pas de capture (pas de paroles à montrer) : 204 et X-Lyrics: 0, la scène cache l'encart
+            if !spotify_capture::on_air() {
+                std::thread::sleep(Duration::from_millis(400));
+                let lyr = Header::from_bytes(&b"X-Lyrics"[..], &b"0"[..]).unwrap();
+                let expose = Header::from_bytes(&b"Access-Control-Expose-Headers"[..], &b"X-Seq, X-Lyrics"[..]).unwrap();
+                let _ = req.respond(Response::empty(204).with_header(lyr).with_header(expose).with_header(cors).with_header(no_cache));
+                return;
+            }
             match spotify_capture::wait_frame(after, Duration::from_millis(600)) {
                 Some((seq, jpeg)) => {
                     let ct = Header::from_bytes(&b"Content-Type"[..], &b"image/jpeg"[..]).unwrap();

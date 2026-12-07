@@ -27,6 +27,16 @@ static LATEST: Mutex<Option<(u64, Arc<Vec<u8>>)>> = Mutex::new(None);
 static NEW_FRAME: Condvar = Condvar::new();
 /// Message d'état affiché dans la régie
 static STATUS: Mutex<String> = Mutex::new(String::new());
+/// Capture en cours (sinon les scènes cachent l'encart : pas de paroles à montrer)
+static ON_AIR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn on_air() -> bool {
+    ON_AIR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn set_on_air(v: bool) {
+    ON_AIR.store(v, std::sync::atomic::Ordering::Relaxed);
+}
 
 pub fn status() -> String {
     STATUS.lock().map(|s| s.clone()).unwrap_or_default()
@@ -218,12 +228,26 @@ fn pick_lyrics_frame(nodes: &[Node], win: Rect) -> Option<([u32; 4], usize)> {
     Some(([pm(c.l - win.l, w), pm(c.t - win.t, h), pm(win.r - c.r, w), pm(win.b - c.b, h)], *n))
 }
 
+/// Message du bouton 🎤 de Spotify quand le morceau n'a pas de paroles (français ou anglais)
+fn says_no_lyrics(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("pas des paroles") || n.contains("pas de paroles") || n.contains("don't have the lyrics") || n.contains("don’t have the lyrics")
+}
+
+/// Résultat d'une recherche des paroles
+#[derive(Debug)]
+enum Found {
+    /// Recadrage en ‰ et nombre de lignes
+    Frame([u32; 4], usize),
+    /// Spotify dit lui-même que le morceau n'a pas de paroles
+    NoLyrics,
+    /// Pas de paroles à l'écran
+    Nothing,
+}
+
 /// Lit l'arbre UI Automation de la fenêtre Spotify et cherche le cadre des paroles
-fn detect_lyrics_frame(
-    uia: &windows::Win32::UI::Accessibility::IUIAutomation,
-    hwnd: HWND,
-) -> Result<Option<([u32; 4], usize)>, String> {
-    use windows::Win32::UI::Accessibility::{IUIAutomationElement, UIA_TextControlTypeId};
+fn detect_lyrics_frame(uia: &windows::Win32::UI::Accessibility::IUIAutomation, hwnd: HWND) -> Result<Found, String> {
+    use windows::Win32::UI::Accessibility::{IUIAutomationElement, UIA_ButtonControlTypeId, UIA_TextControlTypeId};
     unsafe {
         let root = uia.ElementFromHandle(hwnd).map_err(|e| e.to_string())?;
         // Vue complète : la vue simplifiée cache les blocs (cadre « Paroles », zone qui défile) dont on a besoin
@@ -247,11 +271,20 @@ fn detect_lyrics_frame(
                     Some(r) => r.intersect(&parent_clip),
                     None => parent_clip,
                 };
-                let text_len = if c.CurrentControlType().map(|t| t == UIA_TextControlTypeId).unwrap_or(false) {
+                let ctype = c.CurrentControlType().ok();
+                let text_len = if ctype == Some(UIA_TextControlTypeId) {
                     c.CurrentName().map(|n| n.to_string().trim().chars().count()).unwrap_or(0)
                 } else {
                     0
                 };
+                // Bouton 🎤 de Spotify : quand le morceau n'a pas de paroles, son nom le dit
+                if ctype == Some(UIA_ButtonControlTypeId) {
+                    if let Ok(n) = c.CurrentName() {
+                        if says_no_lyrics(&n.to_string()) {
+                            return Ok(Found::NoLyrics);
+                        }
+                    }
+                }
                 // Un texte sans zone (caché) ne compte pas
                 let text_len = if own.is_some() { text_len } else { 0 };
                 nodes.push(Node { parent: Some(idx), clip, own: own.unwrap_or(clip), text_len });
@@ -261,7 +294,7 @@ fn detect_lyrics_frame(
                 child = next;
             }
         }
-        Ok(pick_lyrics_frame(&nodes, win))
+        Ok(pick_lyrics_frame(&nodes, win).map(|(c, n)| Found::Frame(c, n)).unwrap_or(Found::Nothing))
     }
 }
 
@@ -289,7 +322,7 @@ fn spawn_frame_finder(state: Arc<Mutex<FullLiveState>>) {
                 continue;
             }
             match detect_lyrics_frame(&uia, hwnd) {
-                Ok(Some((crop, lines))) => {
+                Ok(Found::Frame(crop, lines)) => {
                     if let Ok(mut f) = AUTO_FRAME.lock() {
                         // On ne bouge le cadre que s'il a vraiment changé (sinon la capture redémarre pour rien)
                         let keep = f.map(|(old, _)| old.iter().zip(crop.iter()).all(|(a, b)| a.abs_diff(*b) <= 12)).unwrap_or(false);
@@ -298,13 +331,23 @@ fn spawn_frame_finder(state: Arc<Mutex<FullLiveState>>) {
                     }
                     set_auto_status(&format!("🎯 Cadre des paroles trouvé ({lines} lignes)"));
                 }
-                Ok(None) => {
-                    let seen = AUTO_FRAME.lock().ok().and_then(|f| f.map(|(_, t)| t));
-                    set_auto_status(if seen.is_some() {
-                        "⚠️ Je ne vois plus les paroles dans Spotify : je garde le dernier cadre. Rouvre la vue Paroles."
-                    } else {
-                        "⏳ Je cherche les paroles dans Spotify : affiche le bloc « Paroles » du panneau de droite, ou la vue Paroles (bouton 🎤 en bas à droite)."
-                    });
+                Ok(Found::NoLyrics) => {
+                    // Rien à montrer : la capture s'arrête et les scènes cachent l'encart
+                    if let Ok(mut f) = AUTO_FRAME.lock() {
+                        *f = None;
+                    }
+                    set_auto_status("🔇 Spotify n'a pas les paroles de ce morceau : l'encart est caché sur le live.");
+                }
+                Ok(Found::Nothing) => {
+                    // Paroles disparues : on garde le cadre quelques secondes (changement de vue), puis on cache
+                    if let Ok(mut f) = AUTO_FRAME.lock() {
+                        if f.map(|(_, seen)| seen.elapsed() > Duration::from_secs(4)).unwrap_or(false) {
+                            *f = None;
+                        }
+                    }
+                    set_auto_status(
+                        "⏳ Je cherche les paroles dans Spotify : affiche le bloc « Paroles » du panneau de droite, ou la vue Paroles (bouton 🎤 en bas à droite). En attendant, l'encart est caché sur le live.",
+                    );
                 }
                 Err(e) => set_auto_status(&format!("⚠️ Lecture de la fenêtre Spotify impossible ({e}).")),
             }
@@ -394,6 +437,7 @@ pub fn spawn_supervisor(state: Arc<Mutex<FullLiveState>>) {
         let mut retry_at = Instant::now();
         loop {
             thread::sleep(Duration::from_millis(400));
+            set_on_air(running.is_some());
             let (visible, auto, manual) = match state.lock() {
                 Ok(st) => (
                     st.spotify_lyrics_visible,
@@ -409,8 +453,9 @@ pub fn spawn_supervisor(state: Arc<Mutex<FullLiveState>>) {
                     let _ = r.child.kill();
                     let _ = r.child.wait();
                 }
+                set_on_air(false);
                 if visible {
-                    set_status("⏳ En attente du cadre des paroles…");
+                    set_status("⏳ Pas de paroles à montrer : l'encart est caché sur le live.");
                 } else {
                     set_status("");
                 }

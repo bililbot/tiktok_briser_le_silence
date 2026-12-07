@@ -291,7 +291,7 @@ Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met les
 Bon à savoir :
 - La fenêtre Spotify doit rester **ouverte**. Elle peut être cachée derrière d'autres fenêtres. Si tu la réduis, la régie la réaffiche (sans lui donner le focus), car Windows ne peut pas capturer une fenêtre réduite.
 - Dans le panneau de droite, le bloc Paroles dépasse souvent en bas : fais défiler le panneau pour le voir en entier, le cadre s'agrandit avec.
-- Tant que la régie n'a pas trouvé de paroles, rien ne part sur le live. Si elles disparaissent (morceau sans paroles), elle garde le dernier cadre.
+- L'encart se **cache tout seul** sur le live quand il n'y a pas de paroles à montrer : morceau sans paroles (Spotify le dit), ou paroles plus visibles dans Spotify depuis quelques secondes. Il revient dès que les paroles réapparaissent.
 - C'est exactement ce que Spotify affiche qui passe sur le live, avec sa couleur de fond qui change à chaque morceau. Quand Spotify n'a pas de paroles, c'est son message « pas de paroles » qui s'affiche : masque l'encart.
 - La capture ne tourne que pendant que l'encart est affiché. Elle utilise FFmpeg, le même que pour le stream YouTube (onglet 📡 Stream).
 - L'encart se cache pendant une vidéo en mode « vidéo seule », et apparaît dans 🟢 En cours quand il est affiché.

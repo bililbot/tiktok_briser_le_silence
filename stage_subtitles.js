@@ -319,7 +319,8 @@
 // La régie capture la fenêtre de Spotify ; la scène demande l'image suivante à /spotify_frame.jpg?after=N
 // (la régie attend une image plus récente, au plus 600 ms, sinon répond 204). Rien ne tourne quand l'encart est masqué.
 (function () {
-    let want = false, looping = false, seq = 0, idle = 0, objUrl = null;
+    // lyricsOn : la régie a des paroles à montrer (2.16.0 : sinon elle répond 204 avec X-Lyrics: 0)
+    let want = false, looping = false, seq = 0, idle = 0, objUrl = null, lyricsOn = true;
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     async function loop() {
@@ -340,7 +341,12 @@
                     }
                     if (s) seq = s;
                     idle = 0;
+                    lyricsOn = true;
                     showIfReady();
+                } else if (r.status === 204 && r.headers.get("X-Lyrics") === "0") {
+                    // Pas de paroles (morceau sans paroles, vue fermée) : encart caché ; à la reprise,
+                    // on redemande la dernière image
+                    if (lyricsOn) { lyricsOn = false; seq = 0; showIfReady(); }
                 } else if (r.status === 204) {
                     // Spotify n'envoie une image que quand l'affichage change. Après ~6 s sans rien,
                     // on redemande la dernière image (utile si la régie a redémarré et recompté depuis 1).
@@ -357,7 +363,7 @@
 
     function showIfReady() {
         const w = document.getElementById("lyricsWidget");
-        if (w) w.style.display = want && objUrl ? "block" : "none";
+        if (w) w.style.display = want && objUrl && lyricsOn ? "block" : "none";
     }
 
     window.updateSpotifyLyrics = function (st) {

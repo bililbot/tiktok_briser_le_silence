@@ -1,6 +1,6 @@
 [package]
 name = "briser_le_silence_rust"
-version = "2.15.0"
+version = "2.16.0"
 edition = "2021"
 
 [[bin]]
@@ -43,4 +43,7 @@ features = [
     "Win32_System_Threading",
     "Win32_System_SystemInformation",
     "Win32_Security",
+    "Win32_UI_Accessibility",
+    "Win32_System_Variant",
+    "Win32_System_Ole",
 ]

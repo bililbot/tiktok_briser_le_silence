@@ -11,6 +11,15 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.16.0] — 2026-12-07
+
+### Nouveautés
+- **🎯 Cadrer tout seul sur les paroles** (volet 🎤 Paroles Spotify, coché d'office) : la régie trouve les paroles dans la fenêtre de Spotify et n'envoie qu'elles sur le live, sans les menus ni la pochette.
+  - Ça marche avec le bloc « Paroles » du panneau de droite comme avec la vue Paroles.
+  - Si les paroles bougent (panneau qui défile, fenêtre agrandie), le cadre suit en une ou deux secondes.
+  - Tant qu'aucune parole n'est trouvée, rien ne part sur le live.
+- Le recadrage à la main reste possible (case décochée) et va maintenant jusqu'à 95 % de chaque côté.
+
 ## [2.15.0] — 2026-12-07
 
 ### Nouveautés

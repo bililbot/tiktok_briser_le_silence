@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.15.0** : le nom et la version.
+- **LIVE RÉGIE v2.16.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -280,15 +280,18 @@ Quand le texte défile, il garde la taille de police que tu as choisie. En mode 
 
 ### Les paroles Spotify sur le live
 
-Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met la **vue Paroles de Spotify** dans un encart de tes scènes 16:9 et 9:16. La ligne chantée suit la musique, puisque c'est Spotify qui l'affiche.
+Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met les **paroles de Spotify** dans un encart de tes scènes 16:9 et 9:16. La ligne chantée suit la musique, puisque c'est Spotify qui l'affiche.
 
-1. Dans Spotify, lance le morceau et ouvre la vue **Paroles**.
+1. Dans Spotify, lance le morceau et montre ses paroles : le bloc **Paroles** du panneau de droite (« En cours de lecture »), ou la vue **Paroles** (bouton 🎤 en bas à droite).
 2. Dans la régie, clique **👁️ AFFICHER SUR LE LIVE**, ou appuie sur **F6**.
-3. Règle le **✂️ Recadrage** (gauche, haut, droite, bas, en %) pour ne garder que les paroles, sans les menus de Spotify. L'**aperçu** dans la régie montre ce qui part sur le live.
+3. Avec **🎯 Cadrer tout seul sur les paroles** (coché d'office), la régie trouve les paroles dans la fenêtre de Spotify et n'envoie qu'elles, sans les menus ni la pochette. Si les paroles bougent (tu fais défiler le panneau, tu agrandis la fenêtre), le cadre suit en une ou deux secondes. L'**aperçu** dans la régie montre ce qui part sur le live.
+   Décoche la case pour régler le **✂️ Recadrage** à la main (gauche, haut, droite, bas, en %).
 4. Place et redimensionne l'encart directement sur la scène, comme les autres. Tu peux aussi régler son **opacité** et l'arrondi de ses **coins**.
 
 Bon à savoir :
 - La fenêtre Spotify doit rester **ouverte**. Elle peut être cachée derrière d'autres fenêtres. Si tu la réduis, la régie la réaffiche (sans lui donner le focus), car Windows ne peut pas capturer une fenêtre réduite.
+- Dans le panneau de droite, le bloc Paroles dépasse souvent en bas : fais défiler le panneau pour le voir en entier, le cadre s'agrandit avec.
+- Tant que la régie n'a pas trouvé de paroles, rien ne part sur le live. Si elles disparaissent (morceau sans paroles), elle garde le dernier cadre.
 - C'est exactement ce que Spotify affiche qui passe sur le live, avec sa couleur de fond qui change à chaque morceau. Quand Spotify n'a pas de paroles, c'est son message « pas de paroles » qui s'affiche : masque l'encart.
 - La capture ne tourne que pendant que l'encart est affiché. Elle utilise FFmpeg, le même que pour le stream YouTube (onglet 📡 Stream).
 - L'encart se cache pendant une vidéo en mode « vidéo seule », et apparaît dans 🟢 En cours quand il est affiché.

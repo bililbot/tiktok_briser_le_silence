@@ -759,7 +759,10 @@ pub struct FullLiveState {
     /// Encart « 🎤 Paroles Spotify » affiché (la capture de la fenêtre Spotify ne tourne que dans ce cas)
     #[serde(default)]
     pub spotify_lyrics_visible: bool,
-    /// Recadrage de la fenêtre Spotify, en % de chaque côté (0 à 45)
+    /// 2.16.0 : la régie trouve toute seule le cadre des paroles dans Spotify et ne capture que lui
+    #[serde(default = "default_true")]
+    pub spotify_auto_frame: bool,
+    /// Recadrage manuel de la fenêtre Spotify, en % de chaque côté (0 à 95)
     #[serde(default)]
     pub spotify_crop_left: u32,
     #[serde(default)]
@@ -1925,6 +1928,7 @@ impl Default for FullLiveState {
             custom_box_draft: None,
             yt_queue: None,
             spotify_lyrics_visible: false,
+            spotify_auto_frame: true,
             spotify_crop_left: 0,
             spotify_crop_top: 0,
             spotify_crop_right: 0,
@@ -4520,9 +4524,10 @@ impl TelecommandeApp {
     /// Musique détectée sur le PC (Spotify, YouTube, VLC…)
     /// 🎤 Paroles Spotify : la fenêtre Paroles de Spotify, capturée et affichée dans un encart des scènes
     fn section_spotify_lyrics(&mut self, ui: &mut egui::Ui) {
-        let (mut visible, mut crop, mut opacity, mut radius) = match self.state.lock() {
+        let (mut visible, mut auto, mut crop, mut opacity, mut radius) = match self.state.lock() {
             Ok(st) => (
                 st.spotify_lyrics_visible,
+                st.spotify_auto_frame,
                 [st.spotify_crop_left, st.spotify_crop_top, st.spotify_crop_right, st.spotify_crop_bottom],
                 st.spotify_lyrics_opacity,
                 st.spotify_lyrics_radius,
@@ -4552,8 +4557,9 @@ impl TelecommandeApp {
                 });
                 ui.label(
                     RichText::new(
-                        "Affiche sur la scène la vue Paroles de Spotify, synchronisée par Spotify. Dans Spotify, ouvre la vue Paroles \
-                         et laisse la fenêtre ouverte (elle peut rester derrière les autres ; si elle est réduite, la régie la réaffiche).",
+                        "Affiche sur la scène les paroles de Spotify, qui défilent avec la musique. Dans Spotify, montre les paroles \
+                         (bloc « Paroles » du panneau de droite, ou vue Paroles avec le bouton 🎤) et laisse la fenêtre ouverte \
+                         (elle peut rester derrière les autres ; si elle est réduite, la régie la réaffiche).",
                     )
                     .size(11.0)
                     .color(Color32::from_rgb(203, 213, 225)),
@@ -4590,15 +4596,30 @@ impl TelecommandeApp {
                 }
 
                 ui.add_space(4.0);
-                ui.label(RichText::new("✂️ Recadrage (garde seulement les paroles) :").strong().size(12.0).color(Color32::from_rgb(147, 197, 253)));
-                ui.horizontal_wrapped(|ui| {
-                    for (i, name) in ["Gauche", "Haut", "Droite", "Bas"].iter().enumerate() {
-                        ui.label(RichText::new(*name).size(11.5));
-                        if ui.add(egui::Slider::new(&mut crop[i], 0..=45).suffix(" %")).changed() {
-                            changed = true;
-                        }
+                if ui
+                    .checkbox(&mut auto, RichText::new("🎯 Cadrer tout seul sur les paroles").strong().size(12.0).color(Color32::from_rgb(147, 197, 253)))
+                    .on_hover_text("La régie repère le cadre des paroles dans Spotify et n'envoie que lui sur le live, même s'il bouge.")
+                    .changed()
+                {
+                    changed = true;
+                }
+                if auto {
+                    let st = spotify_capture::auto_status();
+                    if visible && !st.is_empty() {
+                        let col = if st.starts_with('🎯') { Color32::from_rgb(74, 222, 128) } else { Color32::from_rgb(251, 146, 60) };
+                        ui.label(RichText::new(st).size(11.5).color(col));
                     }
-                });
+                } else {
+                    ui.label(RichText::new("✂️ Recadrage à la main (garde seulement les paroles) :").size(11.5).color(Color32::from_rgb(147, 197, 253)));
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, name) in ["Gauche", "Haut", "Droite", "Bas"].iter().enumerate() {
+                            ui.label(RichText::new(*name).size(11.5));
+                            if ui.add(egui::Slider::new(&mut crop[i], 0..=95).suffix(" %")).changed() {
+                                changed = true;
+                            }
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Opacité :").size(11.5));
                     if ui.add(egui::Slider::new(&mut opacity, 20..=100).suffix(" %")).changed() {
@@ -4609,7 +4630,7 @@ impl TelecommandeApp {
                     if ui.add(egui::Slider::new(&mut radius, 0..=40).suffix(" px")).changed() {
                         changed = true;
                     }
-                    if ui.small_button("↺ Recadrage à zéro").clicked() {
+                    if !auto && ui.small_button("↺ Recadrage à zéro").clicked() {
                         crop = [0, 0, 0, 0];
                         changed = true;
                     }
@@ -4623,6 +4644,7 @@ impl TelecommandeApp {
         if changed {
             if let Ok(mut st) = self.state.lock() {
                 st.spotify_lyrics_visible = visible;
+                st.spotify_auto_frame = auto;
                 st.spotify_crop_left = crop[0];
                 st.spotify_crop_top = crop[1];
                 st.spotify_crop_right = crop[2];

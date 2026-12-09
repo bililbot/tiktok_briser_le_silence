@@ -119,6 +119,8 @@ pub struct StreamConfig {
     pub crop_top: u32,
     pub crop_right: u32,
     pub crop_bottom: u32,
+    /// 2.17.0 : trouver tout seul l'image du live dans TikTok LIVE Studio (sinon : recadrage à la main)
+    pub auto_crop: bool,
 }
 
 impl Default for StreamConfig {
@@ -141,6 +143,7 @@ impl Default for StreamConfig {
             crop_top: 0,
             crop_right: 0,
             crop_bottom: 0,
+            auto_crop: true,
         }
     }
 }
@@ -357,6 +360,7 @@ fn pick_exe(target: &mut String) -> bool {
 
 pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) {
     let mut changed = false;
+    let auto_crop_status = engine.shared.lock().map(|sh| sh.auto_crop_status.clone()).unwrap_or_default();
 
     ui.label(RichText::new("📡 STREAM").strong().size(15.0).color(Color32::WHITE));
     hint(ui, "🔒 Ces réglages, dont tes clés de stream, restent sur ce PC (stream_config.json) : ils ne sont jamais envoyés sur GitHub ni affichés sur la scène.");
@@ -587,8 +591,28 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
             });
             ui.end_row();
 
-            ui.label("Recadrage (pixels) :");
+            ui.label("Recadrage :");
+            let auto_possible = cfg.capture_source == "tiktok_studio";
+            ui.vertical(|ui| {
+                if auto_possible {
+                    changed |= ui
+                        .checkbox(&mut cfg.auto_crop, "🎯 Automatique : ne garder que l'image du live")
+                        .on_hover_text("Au lancement de la diffusion et à chaque aperçu, la régie trouve l'image du live dans TikTok LIVE Studio et enlève tout le reste (menus, chat, boutons).")
+                        .changed();
+                    if cfg.auto_crop {
+                        let st = auto_crop_status.clone();
+                        if !st.is_empty() {
+                            ui.label(RichText::new(st).size(11.0).color(if auto_crop_status.starts_with('🎯') {
+                                Color32::from_rgb(74, 222, 128)
+                            } else {
+                                Color32::from_rgb(251, 146, 60)
+                            }));
+                        }
+                        ui.label(RichText::new("Si l'image n'est pas trouvée, le recadrage à la main ci-dessous sert :").size(10.5).color(Color32::GRAY));
+                    }
+                }
             ui.horizontal_wrapped(|ui| {
+                ui.label("à la main (pixels) :");
                 for (lbl, v) in [
                     ("gauche", &mut cfg.crop_left),
                     ("haut", &mut cfg.crop_top),
@@ -605,6 +629,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                     cfg.crop_bottom = 0;
                     changed = true;
                 }
+            });
             });
             ui.end_row();
         });

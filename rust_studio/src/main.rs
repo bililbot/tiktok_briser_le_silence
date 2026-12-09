@@ -2,6 +2,7 @@
 
 mod audio_spectrum;
 mod spotify_capture;
+mod live_canvas;
 mod stream_config;
 mod stream_engine;
 mod win_audio_media;

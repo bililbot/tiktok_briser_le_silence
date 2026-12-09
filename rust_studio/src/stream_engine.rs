@@ -166,19 +166,65 @@ fn unminimize_and_wait(hwnd: HWND) {
     thread::sleep(Duration::from_millis(300));
 }
 
-fn gfxcapture_source(hwnd: HWND, cfg: &StreamConfig) -> String {
-    let mut s = format!("gfxcapture=hwnd={}:max_framerate={}:capture_cursor=0", hwnd.0 as usize, cfg.fps);
-    for (name, v) in [
-        ("crop_left", cfg.crop_left),
-        ("crop_top", cfg.crop_top),
-        ("crop_right", cfg.crop_right),
-        ("crop_bottom", cfg.crop_bottom),
-    ] {
+/// Source FFmpeg : la fenêtre, recadrée de `crop` pixels (gauche, haut, droite, bas)
+fn gfxcapture_source(hwnd: HWND, fps: u32, crop: [u32; 4]) -> String {
+    let mut s = format!("gfxcapture=hwnd={}:max_framerate={}:capture_cursor=0", hwnd.0 as usize, fps);
+    for (name, v) in [("crop_left", crop[0]), ("crop_top", crop[1]), ("crop_right", crop[2]), ("crop_bottom", crop[3])] {
         if v > 0 {
             s.push_str(&format!(":{name}={v}"));
         }
     }
     s
+}
+
+fn manual_crop(cfg: &StreamConfig) -> [u32; 4] {
+    [cfg.crop_left, cfg.crop_top, cfg.crop_right, cfg.crop_bottom]
+}
+
+/// Une image de toute la fenêtre (sans recadrage), en PNG sans perte, en 8 s au plus
+fn grab_window(ffmpeg: &str, hwnd: HWND) -> Option<image::RgbaImage> {
+    let mut child = Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-filter_complex"])
+        .arg(format!("{},hwdownload,format=bgra", gfxcapture_source(hwnd, 10, [0; 4])))
+        .args(["-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.read_to_end(&mut buf);
+        let _ = tx.send(buf);
+    });
+    let png = match rx.recv_timeout(Duration::from_secs(8)) {
+        Ok(b) => b,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+    };
+    let _ = child.wait();
+    image::load_from_memory(&png).ok().map(|i| i.to_rgba8())
+}
+
+/// Recadrage à utiliser : celui trouvé tout seul dans TikTok LIVE Studio (2.17.0), sinon celui réglé à la main.
+/// Renvoie aussi un message pour la régie.
+fn effective_crop(ffmpeg: &str, hwnd: HWND, cfg: &StreamConfig) -> ([u32; 4], String) {
+    if !cfg.auto_crop || cfg.capture_source != "tiktok_studio" {
+        return (manual_crop(cfg), String::new());
+    }
+    match grab_window(ffmpeg, hwnd).and_then(|img| crate::live_canvas::find_live_canvas(&img)) {
+        Some(c) => (c, format!("🎯 Image du live trouvée dans TikTok LIVE Studio (recadrage {} · {} · {} · {} px)", c[0], c[1], c[2], c[3])),
+        None => (
+            manual_crop(cfg),
+            "⚠️ Image du live introuvable dans TikTok LIVE Studio : recadrage réglé à la main utilisé. Vérifie que l'aperçu du live est bien visible au milieu de la fenêtre.".into(),
+        ),
+    }
 }
 
 // ───────────────────────────── Son ─────────────────────────────
@@ -365,6 +411,10 @@ pub struct EngineShared {
     pub got_frames: bool,
     pub preview_status: String,
     pub preview_version: u32,
+    /// Résultat du recadrage automatique (2.17.0)
+    pub auto_crop_status: String,
+    /// Dernier recadrage trouvé tout seul (gauche, haut, droite, bas)
+    pub auto_crop: Option<[u32; 4]>,
 }
 
 pub struct StreamEngine {
@@ -494,12 +544,17 @@ impl StreamEngine {
             audio_inputs.push((port, rate));
         }
 
+        let (crop, crop_msg) = effective_crop(&ffmpeg, hwnd, cfg);
+        if let Ok(mut sh) = self.shared.lock() {
+            sh.auto_crop = (!crop_msg.is_empty() && crop_msg.starts_with('🎯')).then_some(crop);
+            sh.auto_crop_status = crop_msg;
+        }
         let (w, h) = output_size(cfg);
         let fps = cfg.fps;
         let mut graph = format!(
             "{src},hwdownload,format=bgra,scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic,\
              pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=nv12[v];",
-            src = gfxcapture_source(hwnd, cfg)
+            src = gfxcapture_source(hwnd, fps, crop)
         );
         match audio_inputs.len() {
             0 => graph.push_str("anullsrc=r=48000:cl=stereo[a]"),
@@ -698,13 +753,19 @@ pub fn capture_preview(cfg: &StreamConfig, shared: Arc<Mutex<EngineShared>>) {
     };
     let hwnd_val = hwnd.0 as usize;
     set("⏳ Capture en cours…", false);
-    let source = gfxcapture_source(hwnd, cfg);
+    let cfg = cfg.clone();
     let out = app_path(PREVIEW_FILE);
     thread::spawn(move || {
         let hwnd = HWND(hwnd_val as *mut _);
         if is_minimized(hwnd) {
             unminimize_and_wait(hwnd);
         }
+        let (crop, crop_msg) = effective_crop(&ffmpeg, hwnd, &cfg);
+        if let Ok(mut sh) = shared.lock() {
+            sh.auto_crop = crop_msg.starts_with('🎯').then_some(crop);
+            sh.auto_crop_status = crop_msg;
+        }
+        let source = gfxcapture_source(hwnd, cfg.fps, crop);
         let _ = std::fs::remove_file(&out);
         let child = Command::new(&ffmpeg)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-filter_complex"])
@@ -744,6 +805,18 @@ pub fn capture_preview(cfg: &StreamConfig, shared: Arc<Mutex<EngineShared>>) {
 mod tests {
     use super::*;
     use crate::stream_config::StreamDestination;
+
+    /// Essai sur la vraie fenêtre de TikTok LIVE Studio :
+    /// `cargo test --release --bin Telecommande_Live_Rust recadrage_reel -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn recadrage_reel() {
+        let ffmpeg = detect_ffmpeg().expect("ffmpeg");
+        let hwnd = tiktok_studio_window().expect("TikTok LIVE Studio n'est pas ouvert");
+        let t = Instant::now();
+        let cfg = StreamConfig::default();
+        println!("{:?} en {:?}", effective_crop(&ffmpeg, hwnd, &cfg), t.elapsed());
+    }
 
     /// Test manuel : `cargo test --release live_local -- --ignored --nocapture`
     /// Un FFmpeg local joue le rôle de YouTube et enregistre ce qu'il reçoit (variable STREAM_TEST_OUT).

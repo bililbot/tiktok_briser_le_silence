@@ -11,6 +11,13 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.17.0] — 2026-12-09
+
+### Nouveautés
+- **🎯 Recadrage automatique du Stream** (📡 Stream → bloc « Image et son », coché d'office) : la régie trouve l'image du live dans TikTok LIVE Studio et n'envoie qu'elle à YouTube, sans les menus, le chat ni les boutons.
+  - Recherche à chaque **📸 Aperçu** et à chaque lancement de la diffusion : ça marche même si la fenêtre de TikTok LIVE Studio a été agrandie ou déplacée.
+  - Le cadre trouvé s'affiche en vert ; si rien n'est trouvé (message orange), le recadrage à la main sert.
+
 ## [2.16.0] — 2026-12-07
 
 ### Nouveautés

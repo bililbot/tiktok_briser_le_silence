@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.17.1** : le nom et la version.
+- **LIVE RÉGIE v2.18.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -315,25 +315,28 @@ Réglages dans **⚙️ Réglages → 🖼️ Mise en page des scènes** :
 - vidéo en « Cadre entier » ou en « Remplir » ;
 - **↺ Réinitialiser la mise en page**, qui remet tous les encarts à leur place d'origine sur toutes les scènes.
 
-### Diffuser aussi sur YouTube
-La régie peut envoyer sur YouTube ce que montre TikTok LIVE Studio, sans OBS.
+### Diffuser aussi sur YouTube, Kick, Facebook…
+La régie peut envoyer ce que montre TikTok LIVE Studio sur **une ou plusieurs plateformes en même temps** (YouTube, Kick, Facebook, Twitch…), sans OBS. La même image part partout.
 
 **Une seule fois, pour préparer :**
 1. Sur YouTube, active le direct (studio.youtube.com → Créer → Passer au direct). La toute première fois, YouTube demande d'attendre **24 heures**.
 2. Dans **📡 Stream → Plateformes**, clique **➕ 🟥 YouTube**, puis colle ta **clé de flux** (studio.youtube.com → Passer au direct → Diffusion). L'adresse du serveur est déjà remplie.
-   - Chaque carte retient le serveur et la clé de chaque plateforme : si tu passes une carte de YouTube à Kick puis reviens à YouTube, ta clé YouTube revient. Seule la plateforme choisie sur la carte est diffusée.
+   - **Kick** : clique **➕ 🟩 Kick**, puis colle le **serveur** (« Stream URL ») et la **clé** (« Stream Key ») : kick.com → Tableau de bord créateur → Paramètres → Stream. Le serveur est propre à ton compte.
+   - **Facebook** : clique **➕ 🟦 Facebook**, puis colle la **clé de stream** : facebook.com/live/producer → Passer en direct → Logiciel de streaming. Choisis une **clé permanente** pour ne pas la recoller à chaque direct. Le serveur est déjà rempli. Un direct Facebook ne peut pas dépasser 8 heures.
+   - Chaque carte affiche les **réglages conseillés** par sa plateforme. La régie les applique d'elle-même : image H.264, une image clé toutes les 2 s, son AAC 48 kHz. Quand plusieurs plateformes sont cochées, le débit reste sous la limite de la plus exigeante (Kick : 8 000 kbit/s ; Facebook : son 256 kbit/s), et la régie l'indique.
+   - Chaque carte retient le serveur et la clé de chaque plateforme : si tu passes une carte de YouTube à Kick puis reviens à YouTube, ta clé YouTube revient. Seule la plateforme choisie sur la carte est diffusée. Pour diffuser sur plusieurs plateformes, fais **une carte par plateforme**.
 3. Clique **📸 Aperçu de la capture** pour voir ce qui sera envoyé. Avec **🎯 Automatique** (bloc « Image et son », coché d'office), la régie trouve l'image du live dans TikTok LIVE Studio et enlève tout le reste : menus, chat, boutons. Elle la recherche à chaque aperçu et à chaque lancement de la diffusion, donc ça marche même si tu as agrandi ou déplacé la fenêtre.
    - Clique aussi **🖥️ Plein cadre TikTok** (à côté du bouton de la scène 16:9) : sinon la barre de titre de la scène apparaît en haut de l'image.
    - Si l'image n'est pas trouvée (message orange), la régie utilise le **recadrage à la main** (gauche, haut, droite, bas, en pixels).
 
 **À chaque live :**
 1. Ouvre TikTok LIVE Studio et lance ton live TikTok comme d'habitude.
-2. Dans **📡 Stream**, clique **▶ DIFFUSER SUR YOUTUBE**. Après quelques secondes, l'état passe à **🔴 EN DIRECT**, et un voyant rouge s'affiche dans la barre du haut.
-3. À la fin, clique **⏹ ARRÊTER LA DIFFUSION**. Fermer la régie arrête aussi la diffusion.
+2. Dans **📡 Stream → Diffusion**, ligne **Diffuser sur :**, coche la ou les plateformes de ce direct : une seule, ou plusieurs en même temps. Une plateforme dont le serveur ou la clé manque est grisée (« à compléter »).. Clique **▶ DIFFUSER SUR …** (le bouton nomme les plateformes cochées). Après quelques secondes, l'état passe à **🔴 EN DIRECT**, et un voyant rouge s'affiche dans la barre du haut. Si une plateforme refuse (clé périmée…), les autres continuent : regarde « Messages de FFmpeg ».
+4. À la fin, clique **⏹ ARRÊTER LA DIFFUSION**. Fermer la régie arrête aussi la diffusion. Sur YouTube et Facebook, termine aussi le direct de leur côté si besoin.
 
 > ⚠️ **Ne réduis pas TikTok LIVE Studio** dans la barre des tâches pendant la diffusion : une fenêtre réduite ne donne plus d'image, et la régie la réaffiche automatiquement. Tu peux en revanche la cacher derrière d'autres fenêtres.
 >
-> 🎤 Le son envoyé à YouTube vient de ton **micro** et du **son du PC** réglés par défaut dans Windows, pas des réglages audio de TikTok LIVE Studio.
+> 🎤 Le son envoyé aux plateformes vient de ton **micro** et du **son du PC** réglés par défaut dans Windows, pas des réglages audio de TikTok LIVE Studio.
 >
 > 📶 Chaque plateforme ajoute environ 6 Mbit/s d'envoi sur ta connexion, en plus de TikTok.
 

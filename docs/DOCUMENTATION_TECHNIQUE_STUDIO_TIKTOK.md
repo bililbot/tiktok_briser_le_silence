@@ -139,6 +139,12 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 >   - une « fin » reçue moins de 4 s après un changement de vidéo est ignorée, car elle vient encore de l'ancien lecteur.
 > - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_playlists -- --ignored --nocapture`.
 >
+> **Multistream (2.18.0)** : `live_destinations` diffuse toutes les cartes cochées et prêtes (serveur + clé), quelle que soit la plateforme. Une seule image encodée part vers toutes via le muxer `tee` (`[f=flv:onfail=ignore:flvflags=no_duration_filesize]url|…`) : une plateforme qui échoue n'arrête pas les autres.
+> - Réglages communs, d'après les recommandations de Kick, Facebook et YouTube : H.264 `-profile:v high`, `-level 4.1` (4.2 au-delà de 30 i/s), débit constant, `-g` = 2 s et `-force_key_frames expr:gte(t,n_forced*2)` (une image clé toutes les 2 s, quel que soit l'encodeur), AAC 48 kHz stéréo.
+> - `effective_bitrates` : débit vidéo et audio plafonnés par la plateforme cochée la plus exigeante (`Platform::max_video_kbps` : Kick 8 000, Facebook 9 000, Twitch 6 000 ; `max_audio_kbps` : Facebook 256, Twitch 160), avec l'explication affichée dans « Diffusion ».
+> - Onglet : ligne « Diffuser sur » (cases des cartes, grisées si incomplètes) ; chaque carte affiche `Platform::advice()`.
+> - Tests : `plusieurs_plateformes_et_debits` ; essai réel sur ce PC `multistream_local` (deux FFmpeg locaux jouent YouTube et Kick, `STREAM_TEST_DIR`, scène 16:9 sans son) : les deux reçoivent le même flux 1080p30 High, 8 000 kbit/s, images clés à 0, 2, 4, 6, 8 s.
+>
 > **Plateformes du Stream (2.17.1)** : `StreamDestination.remembered` garde, pour chaque carte, le nom, le serveur et la clé des autres plateformes déjà choisies. `switch_platform(from, to)` range ceux de `from` (s'ils ne sont pas vides) et remet ceux de `to` (sinon : serveur par défaut, clé vide). Ces entrées ne sont jamais diffusées (`live_destinations` ne lit que la plateforme choisie) ; elles restent dans `stream_config.json`, qui n'est jamais envoyé sur GitHub.
 >
 > **Recadrage automatique du Stream (2.17.0, `src/live_canvas.rs`, `StreamConfig.auto_crop`, vrai par défaut)** : TikTok LIVE Studio ne décrit pas son interface à Windows (UI Automation vide), on cherche donc l'aperçu du live sur une image.

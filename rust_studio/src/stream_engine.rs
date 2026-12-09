@@ -1,5 +1,5 @@
 //! Moteur de diffusion (2.9.0) : envoie l'image d'une fenêtre (TikTok LIVE Studio par défaut)
-//! et le son du PC + micro vers YouTube, sans OBS.
+//! et le son du PC + micro vers une ou plusieurs plateformes (YouTube, Kick, Facebook…), sans OBS.
 //!
 //! - Image : FFmpeg (≥ 8) capture la fenêtre avec Windows Graphics Capture (filtre `gfxcapture`),
 //!   ce qui marche même quand elle est cachée derrière d'autres fenêtres, mais pas quand elle est réduite :
@@ -29,7 +29,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
 
-use crate::stream_config::{tiktok_studio_window, Platform, StreamConfig};
+use crate::stream_config::{tiktok_studio_window, StreamConfig};
 use crate::{app_path, CREATE_NO_WINDOW};
 
 pub const PREVIEW_FILE: &str = "stream_apercu.png";
@@ -445,17 +445,40 @@ impl Default for StreamEngine {
     }
 }
 
-/// Plateformes réellement diffusées pour l'instant : YouTube seulement
+/// Plateformes diffusées (2.18.0 : toutes celles cochées et prêtes, une ou plusieurs à la fois)
 pub fn live_destinations(cfg: &StreamConfig) -> Vec<(String, String, String)> {
-    cfg.destinations
-        .iter()
-        .filter(|d| d.enabled && d.platform == Platform::YouTube)
-        .filter(|d| !d.server_url.trim().is_empty() && !d.stream_key.trim().is_empty())
+    ready_destinations(cfg)
         .map(|d| {
             let url = format!("{}/{}", d.server_url.trim().trim_end_matches('/'), d.stream_key.trim());
             (d.name.clone(), url, d.stream_key.trim().to_string())
         })
         .collect()
+}
+
+fn ready_destinations(cfg: &StreamConfig) -> impl Iterator<Item = &crate::stream_config::StreamDestination> {
+    cfg.destinations
+        .iter()
+        .filter(|d| d.enabled)
+        .filter(|d| !d.server_url.trim().is_empty() && !d.stream_key.trim().is_empty())
+}
+
+/// Débits réellement envoyés : une seule image encodée part vers toutes les plateformes, donc on reste
+/// sous la limite de la plus exigeante. Renvoie (vidéo, audio, explication si un débit a été baissé).
+pub fn effective_bitrates(cfg: &StreamConfig) -> (u32, u32, Option<String>) {
+    let mut v = cfg.video_kbps;
+    let mut a = cfg.audio_kbps;
+    let mut why = Vec::new();
+    for d in ready_destinations(cfg) {
+        if d.platform.max_video_kbps() < v {
+            v = d.platform.max_video_kbps();
+            why.push(format!("vidéo {} kbit/s au plus pour {}", v, d.name));
+        }
+        if d.platform.max_audio_kbps() < a {
+            a = d.platform.max_audio_kbps();
+            why.push(format!("son {} kbit/s au plus pour {}", a, d.name));
+        }
+    }
+    (v, a, (!why.is_empty()).then(|| why.join(", ")))
 }
 
 fn mask(line: &str, secrets: &[String]) -> String {
@@ -474,8 +497,15 @@ fn encoder_args(cfg: &StreamConfig) -> Vec<String> {
         "x264" => v(&["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency"]),
         _ => v(&["-c:v", "h264_amf", "-usage", "transcoding", "-rc", "cbr", "-quality", "quality"]),
     };
-    let k = cfg.video_kbps;
+    let (k, _, _) = effective_bitrates(cfg);
+    // Recommandations Kick / Facebook / YouTube : H.264 High, débit constant, une image clé toutes les 2 s
+    // (forcée, quel que soit l'encodeur), niveau 4.1 en 30 i/s (4.2 au-delà)
+    let level = if cfg.fps > 30 { "4.2" } else { "4.1" };
     a.extend(v(&[
+        "-profile:v",
+        "high",
+        "-level",
+        level,
         "-b:v",
         &format!("{k}k"),
         "-maxrate",
@@ -484,6 +514,8 @@ fn encoder_args(cfg: &StreamConfig) -> Vec<String> {
         &format!("{}k", k * 2),
         "-g",
         &format!("{}", cfg.fps * 2),
+        "-force_key_frames",
+        "expr:gte(t,n_forced*2)",
     ]));
     a
 }
@@ -518,7 +550,7 @@ impl StreamEngine {
         })?;
         let dests = live_destinations(cfg);
         if dests.is_empty() {
-            return Err("Aucune plateforme YouTube prête : ajoute YouTube, coche-la et colle ta clé de stream.".into());
+            return Err("Aucune plateforme prête : dans « Plateformes », coche au moins une plateforme et remplis son serveur et sa clé.".into());
         }
         let (hwnd, what) = capture_target(cfg);
         let hwnd = hwnd.ok_or_else(|| format!("Fenêtre introuvable : ouvre d'abord {what}."))?;
@@ -591,14 +623,20 @@ impl StreamEngine {
         args.extend(["-filter_complex".to_string(), graph, "-map".into(), "[v]".into(), "-map".into(), "[a]".into()]);
         args.extend(encoder_args(cfg));
         args.extend(
-            ["-c:a", "aac", "-b:a", &format!("{}k", cfg.audio_kbps), "-ar", "48000", "-ac", "2"]
+            ["-c:a", "aac", "-b:a", &format!("{}k", effective_bitrates(cfg).1), "-ar", "48000", "-ac", "2"]
                 .iter()
                 .map(|s| s.to_string()),
         );
         if dests.len() == 1 {
             args.extend(["-f".into(), "flv".into(), "-flvflags".into(), "no_duration_filesize".into(), dests[0].1.clone()]);
         } else {
-            let tee = dests.iter().map(|d| format!("[f=flv:onfail=ignore]{}", d.1)).collect::<Vec<_>>().join("|");
+            // Plusieurs plateformes : une seule image encodée, envoyée à chacune ; si l'une échoue
+            // (clé refusée, coupure), les autres continuent
+            let tee = dests
+                .iter()
+                .map(|d| format!("[f=flv:onfail=ignore:flvflags=no_duration_filesize]{}", d.1))
+                .collect::<Vec<_>>()
+                .join("|");
             args.extend(["-flags".into(), "+global_header".into(), "-f".into(), "tee".into(), tee]);
         }
 
@@ -804,7 +842,7 @@ pub fn capture_preview(cfg: &StreamConfig, shared: Arc<Mutex<EngineShared>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stream_config::StreamDestination;
+    use crate::stream_config::{Platform, StreamDestination};
 
     /// Essai sur la vraie fenêtre de TikTok LIVE Studio :
     /// `cargo test --release --bin Telecommande_Live_Rust recadrage_reel -- --ignored --nocapture`
@@ -855,5 +893,92 @@ mod tests {
         drop(sh);
         engine.stop();
         let _ = server.wait();
+    }
+
+    fn dest(p: Platform, server: &str, key: &str, enabled: bool) -> StreamDestination {
+        StreamDestination {
+            enabled,
+            platform: p,
+            name: format!("{p:?}"),
+            server_url: server.into(),
+            stream_key: key.into(),
+            remembered: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn plusieurs_plateformes_et_debits() {
+        let mut cfg = StreamConfig::default();
+        cfg.video_kbps = 9000;
+        cfg.audio_kbps = 320;
+        cfg.destinations.push(dest(Platform::YouTube, "rtmp://a.rtmp.youtube.com/live2", "yt", true));
+        cfg.destinations.push(dest(Platform::Kick, "rtmps://exemple.live-video.net/app/", "kk", true));
+        cfg.destinations.push(dest(Platform::Facebook, "rtmps://live-api-s.facebook.com:443/rtmp/", "fb", false));
+        cfg.destinations.push(dest(Platform::Twitch, "rtmp://live.twitch.tv/app", "", true)); // clé manquante
+        let d = live_destinations(&cfg);
+        assert_eq!(d.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["YouTube", "Kick"]);
+        assert_eq!(d[1].1, "rtmps://exemple.live-video.net/app/kk");
+        // Kick : 8 000 kbit/s au plus
+        let (v, a, why) = effective_bitrates(&cfg);
+        assert_eq!((v, a), (8000, 320));
+        assert!(why.unwrap().contains("Kick"));
+        // Avec Facebook cochée : son 256 au plus
+        cfg.destinations[2].enabled = true;
+        assert_eq!(effective_bitrates(&cfg).1, 256);
+        // YouTube seule : rien n'est baissé
+        for d in cfg.destinations.iter_mut().skip(1) {
+            d.enabled = false;
+        }
+        assert_eq!(effective_bitrates(&cfg), (9000, 320, None));
+        // Image clé forcée toutes les 2 s et profil High
+        let args = encoder_args(&cfg).join(" ");
+        assert!(args.contains("-force_key_frames expr:gte(t,n_forced*2)") && args.contains("-profile:v high"));
+    }
+
+    /// Essai réel de multistream, sur ce PC seulement : deux FFmpeg locaux jouent YouTube et Kick.
+    /// STREAM_TEST_DIR=dossier ; capture la scène 16:9 de la régie (ouverte), sans son.
+    /// `cargo test --release --bin Telecommande_Live_Rust multistream_local -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn multistream_local() {
+        let dir = std::env::var("STREAM_TEST_DIR").expect("STREAM_TEST_DIR");
+        let ffmpeg = detect_ffmpeg().expect("ffmpeg");
+        let mut servers = Vec::new();
+        for (port, file) in [(19350, "youtube.flv"), (19351, "kick.flv")] {
+            servers.push(
+                Command::new(&ffmpeg)
+                    .args(["-hide_banner", "-loglevel", "error", "-y", "-listen", "1", "-i"])
+                    .arg(format!("rtmp://127.0.0.1:{port}/app/cle-{port}"))
+                    .args(["-c", "copy"])
+                    .arg(format!("{dir}\\{file}"))
+                    .stdin(Stdio::piped())
+                    .spawn()
+                    .unwrap(),
+            );
+        }
+        thread::sleep(Duration::from_millis(1500));
+        let mut cfg = StreamConfig::default();
+        cfg.capture_source = "scene_16_9".into();
+        cfg.audio_mic = false;
+        cfg.audio_pc = false;
+        cfg.video_kbps = 9000;
+        cfg.destinations.push(dest(Platform::YouTube, "rtmp://127.0.0.1:19350/app", "cle-19350", true));
+        cfg.destinations.push(dest(Platform::Kick, "rtmp://127.0.0.1:19351/app/", "cle-19351", true));
+        let mut engine = StreamEngine::default();
+        engine.start(&cfg).expect("start");
+        for _ in 0..90 {
+            thread::sleep(Duration::from_millis(100));
+            engine.tick();
+        }
+        let sh = engine.shared.lock().unwrap();
+        println!("STATUS live={} stats={}", engine.status == EngineStatus::Live, sh.stats);
+        for l in &sh.log {
+            println!("LOG {l}");
+        }
+        drop(sh);
+        engine.stop();
+        for mut s in servers {
+            let _ = s.wait();
+        }
     }
 }

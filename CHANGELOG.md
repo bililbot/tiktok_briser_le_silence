@@ -11,6 +11,15 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.18.0] — 2026-12-09
+
+### Nouveautés
+- **📡 Multistream : Kick, Facebook, Twitch… en plus de YouTube.** Toutes les plateformes préparées sont maintenant diffusées, et plus seulement YouTube.
+  - **Diffuser sur :** (bloc « Diffusion ») : coche une seule plateforme ou plusieurs pour chaque direct. Le bouton nomme les plateformes cochées. Une plateforme incomplète est grisée.
+  - La même image part partout. Si une plateforme refuse (clé périmée), les autres continuent.
+  - **Réglages conseillés par chaque plateforme**, affichés sur sa carte et appliqués d'office : H.264 High, débit constant, une image clé toutes les 2 s, son AAC 48 kHz. Le débit reste sous la limite de la plateforme cochée la plus exigeante (Kick 8 000 kbit/s, son Facebook 256 kbit/s), avec un message.
+  - Aide pour trouver le serveur et la clé de Kick et de Facebook (clé permanente conseillée).
+
 ## [2.17.1] — 2026-12-09
 
 ### Corrections

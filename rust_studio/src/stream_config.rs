@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-use crate::stream_engine::{capture_preview, detect_ffmpeg, live_destinations, EngineStatus, StreamEngine, PREVIEW_FILE};
+use crate::stream_engine::{capture_preview, detect_ffmpeg, effective_bitrates, live_destinations, EngineStatus, StreamEngine, PREVIEW_FILE};
 use crate::{app_path, CREATE_NO_WINDOW};
 
 pub const STREAM_CONFIG_FILE: &str = "stream_config.json";
@@ -62,10 +62,40 @@ impl Platform {
         }
     }
 
+    /// Débit vidéo maximal accepté par la plateforme (kbit/s), d'après ses recommandations
+    pub fn max_video_kbps(self) -> u32 {
+        match self {
+            Platform::Kick => 8000,
+            Platform::Facebook => 9000,
+            Platform::Twitch => 6000,
+            Platform::YouTube | Platform::Autre => 51000,
+        }
+    }
+
+    /// Débit audio maximal (kbit/s)
+    pub fn max_audio_kbps(self) -> u32 {
+        match self {
+            Platform::Facebook => 256,
+            Platform::Twitch => 160,
+            _ => 320,
+        }
+    }
+
+    /// Recommandations de la plateforme, en bref
+    fn advice(self) -> &'static str {
+        match self {
+            Platform::Kick => "Kick conseille : H.264 en débit constant, 1 000 à 8 000 kbit/s (6 000 suffisent en 1080p), une image clé toutes les 2 s. Le serveur (Stream URL) est propre à ton compte : copie-le aussi.",
+            Platform::Facebook => "Facebook conseille : RTMPS, H.264, son AAC 48 kHz stéréo (128 kbit/s idéal, 256 au plus), une image clé toutes les 2 s, réglages inchangés pendant le direct. Un direct ne peut pas dépasser 8 heures.",
+            Platform::YouTube => "YouTube conseille : H.264, une image clé toutes les 2 s ; en 1080p 30 i/s, 6 000 kbit/s ou plus.",
+            Platform::Twitch => "Twitch conseille : 6 000 kbit/s au plus, une image clé toutes les 2 s.",
+            Platform::Autre => "Vérifie les réglages conseillés par la plateforme (débit, image clé).",
+        }
+    }
+
     fn where_to_find(self) -> &'static str {
         match self {
-            Platform::Kick => "kick.com → Tableau de bord créateur → Paramètres → Stream : copie « Stream URL » et « Stream Key ».",
-            Platform::Facebook => "facebook.com/live/producer → « Utiliser une clé de stream » : copie la clé.",
+            Platform::Kick => "kick.com → Tableau de bord créateur → Paramètres → Stream : copie « Stream URL » (serveur) et « Stream Key » (clé).",
+            Platform::Facebook => "facebook.com/live/producer → « Passer en direct » → « Logiciel de streaming » : copie la clé de stream (choisis une clé permanente pour ne pas la recoller à chaque direct). Le serveur est déjà rempli.",
             Platform::YouTube => "studio.youtube.com → Passer au direct → Diffusion : copie la clé de flux.",
             Platform::Twitch => "dashboard.twitch.tv → Paramètres → Stream : copie la clé de stream principale.",
             Platform::Autre => "Copie l'adresse du serveur RTMP(S) et la clé fournies par la plateforme.",
@@ -223,7 +253,8 @@ fn fmt_duration(d: std::time::Duration) -> String {
 }
 
 /// Bloc « Diffusion » : démarrer / arrêter, état, statistiques, aperçu de la capture
-fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) {
+fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) -> bool {
+    let mut changed = false;
     let dests = live_destinations(cfg);
     let running = engine.is_running();
     let (status_txt, status_col) = match &engine.status {
@@ -231,11 +262,33 @@ fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamT
             format!("🔴 EN DIRECT sur {} — {}", engine.destinations_label, engine.elapsed().map(fmt_duration).unwrap_or_default()),
             Color32::from_rgb(248, 113, 113),
         ),
-        EngineStatus::Starting => ("⏳ Connexion à YouTube…".to_string(), Color32::from_rgb(251, 191, 36)),
+        EngineStatus::Starting => ("⏳ Connexion aux plateformes…".to_string(), Color32::from_rgb(251, 191, 36)),
         EngineStatus::Failed(e) => (format!("❌ Diffusion arrêtée : {e}"), Color32::from_rgb(248, 113, 113)),
         EngineStatus::Idle => ("⚪ Hors ligne".to_string(), Color32::from_rgb(156, 163, 175)),
     };
     ui.label(RichText::new(status_txt).strong().size(13.0).color(status_col));
+
+    // Choix des plateformes : une ou plusieurs à la fois (2.18.0)
+    if !cfg.destinations.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Diffuser sur :").strong());
+            for d in cfg.destinations.iter_mut() {
+                let ready = !d.server_url.trim().is_empty() && !d.stream_key.trim().is_empty();
+                let text = if ready { d.name.clone() } else { format!("{} (à compléter)", d.name) };
+                let r = ui.add_enabled(!running && ready, egui::Checkbox::new(&mut d.enabled, text));
+                let r = if ready {
+                    r.on_hover_text("Coche les plateformes où envoyer le direct : une seule ou plusieurs en même temps.")
+                } else {
+                    r.on_disabled_hover_text("Remplis d'abord son serveur et sa clé dans « Plateformes », plus bas.")
+                };
+                changed |= r.changed();
+            }
+        });
+    }
+    let (_, _, capped) = effective_bitrates(cfg);
+    if let Some(why) = capped {
+        hint(ui, &format!("📉 Débit ajusté pour respecter toutes les plateformes cochées : {why}."));
+    }
 
     ui.horizontal_wrapped(|ui| {
         if running {
@@ -246,12 +299,12 @@ fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamT
             }
         } else {
             let label = if dests.is_empty() {
-                "▶ DIFFUSER SUR YOUTUBE".to_string()
+                "▶ DIFFUSER".to_string()
             } else {
                 format!("▶ DIFFUSER SUR {}", dests.iter().map(|d| d.0.to_uppercase()).collect::<Vec<_>>().join(" + "))
             };
             let b = egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(Color32::from_rgb(185, 28, 28));
-            if ui.add_enabled(!dests.is_empty(), egui::Button::from(b)).on_disabled_hover_text("Ajoute YouTube plus bas, coche-la et colle ta clé de stream").clicked() {
+            if ui.add_enabled(!dests.is_empty(), egui::Button::from(b)).on_disabled_hover_text("Coche au moins une plateforme prête (serveur et clé remplis)").clicked() {
                 tab.start_error = match engine.start(cfg) {
                     Ok(()) => String::new(),
                     Err(e) => e,
@@ -263,7 +316,7 @@ fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamT
         }
     });
     if dests.is_empty() {
-        hint(ui, "Pour diffuser : ajoute YouTube dans « Plateformes » plus bas et colle ta clé de stream.");
+        hint(ui, "Pour diffuser : ajoute une plateforme dans « Plateformes » plus bas (YouTube, Kick, Facebook…), colle son serveur et sa clé, puis coche-la ici.");
     }
     if !tab.start_error.is_empty() {
         ui.label(RichText::new(format!("⚠️ {}", tab.start_error)).size(11.5).color(Color32::from_rgb(251, 146, 60)));
@@ -312,6 +365,7 @@ fn render_broadcast(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamT
         ui.add(egui::Image::new(uri).max_width(ui.available_width().min(520.0)).max_height(300.0).maintain_aspect_ratio(true));
         hint(ui, "Image capturée, avant mise en page. Utilise le recadrage (bloc « Image et son ») pour ne garder que l'aperçu du live.");
     }
+    changed
 }
 
 /// Le programme TikTok LIVE Studio trouvé sur ce PC
@@ -411,7 +465,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     hint(ui, "🔒 Ces réglages, dont tes clés de stream, restent sur ce PC (stream_config.json) : ils ne sont jamais envoyés sur GitHub ni affichés sur la scène.");
     ui.add_space(8.0);
 
-    section(ui, "🔴 DIFFUSION", |ui| render_broadcast(ui, cfg, tab, engine));
+    section(ui, "🔴 DIFFUSION", |ui| changed |= render_broadcast(ui, cfg, tab, engine));
     let locked = engine.is_running();
     if locked {
         hint(ui, "🔒 Réglages verrouillés pendant la diffusion : arrête-la pour les modifier.");
@@ -462,11 +516,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     // ── Destinations multistream ───────────────────────────────────────
     let n_on = cfg.destinations.iter().filter(|d| d.enabled).count();
     section(ui, &format!("🌐 MULTISTREAM : PLATEFORMES ({n_on} active(s))"), |ui| {
-        ui.label(
-            RichText::new("ℹ️ Pour l'instant, seule YouTube est diffusée. Les autres plateformes peuvent déjà être préparées : elles arriveront dans une prochaine version.")
-                .size(11.0)
-                .color(Color32::from_rgb(251, 191, 36)),
-        );
+        hint(ui, "Prépare ici chaque plateforme (serveur et clé), puis coche celles où diffuser, ici ou en haut dans « Diffusion » : une seule ou plusieurs en même temps. La même image part partout.");
         ui.add_space(4.0);
 
         let mut remove: Option<usize> = None;
@@ -524,14 +574,13 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                     }
                 });
                 let ready = !d.server_url.trim().is_empty() && !d.stream_key.trim().is_empty();
-                if d.platform != Platform::YouTube {
-                    ui.label(RichText::new("⏳ Bientôt : pas encore diffusée").size(11.0).color(Color32::from_rgb(251, 191, 36)));
-                }
                 if ready {
-                    ui.label(RichText::new("✅ Prête").size(11.0).color(Color32::from_rgb(34, 197, 94)));
+                    let txt = if d.enabled { "✅ Prête, cochée pour le direct" } else { "✅ Prête (pas cochée : ne sera pas diffusée)" };
+                    ui.label(RichText::new(txt).size(11.0).color(Color32::from_rgb(34, 197, 94)));
                 } else {
                     hint(ui, &format!("Où trouver ces infos : {}", d.platform.where_to_find()));
                 }
+                hint(ui, &format!("💡 {}", d.platform.advice()));
             });
             ui.add_space(4.0);
         }

@@ -139,6 +139,8 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 >   - une « fin » reçue moins de 4 s après un changement de vidéo est ignorée, car elle vient encore de l'ancien lecteur.
 > - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_playlists -- --ignored --nocapture`.
 >
+> **Plateformes du Stream (2.17.1)** : `StreamDestination.remembered` garde, pour chaque carte, le nom, le serveur et la clé des autres plateformes déjà choisies. `switch_platform(from, to)` range ceux de `from` (s'ils ne sont pas vides) et remet ceux de `to` (sinon : serveur par défaut, clé vide). Ces entrées ne sont jamais diffusées (`live_destinations` ne lit que la plateforme choisie) ; elles restent dans `stream_config.json`, qui n'est jamais envoyé sur GitHub.
+>
 > **Recadrage automatique du Stream (2.17.0, `src/live_canvas.rs`, `StreamConfig.auto_crop`, vrai par défaut)** : TikTok LIVE Studio ne décrit pas son interface à Windows (UI Automation vide), on cherche donc l'aperçu du live sur une image.
 > - `grab_window` (`stream_engine.rs`) : une image de toute la fenêtre, sans recadrage, en PNG sans perte (`-frames:v 1 -f image2pipe -c:v png`), 8 s au plus.
 > - `find_live_canvas` : depuis le centre, première colonne unie (sur ±12 % de la hauteur) à gauche et à droite, de même couleur des deux côtés (une zone unie d'une autre couleur, comme le rond de la caméra, est sautée) ; puis première ligne unie de cette couleur en haut et en bas (sur les 60 % du milieu de la largeur). Affinage : un bord encore à 90 % de la couleur du fond est rentré, de 3 % au plus. Le cadre doit être 16:9 ou 9:16 (à 4 % près), sinon rien.

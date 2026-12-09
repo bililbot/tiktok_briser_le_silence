@@ -11,6 +11,11 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.17.1] — 2026-12-09
+
+### Corrections
+- **📡 Stream → Plateformes** : changer la plateforme d'une carte (YouTube → Kick…) n'écrase plus le serveur et la clé. Chaque carte retient ceux de chaque plateforme et les remet quand on revient dessus.
+
 ## [2.17.0] — 2026-12-09
 
 ### Nouveautés

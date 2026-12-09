@@ -85,6 +85,51 @@ pub struct StreamDestination {
     pub server_url: String,
     #[serde(default)]
     pub stream_key: String,
+    /// 2.17.1 : nom, serveur et clé des autres plateformes déjà choisies sur cette carte, pour les retrouver
+    /// en revenant dessus (jamais diffusées : seule la plateforme choisie compte)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remembered: Vec<RememberedPlatform>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RememberedPlatform {
+    pub platform: Platform,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub server_url: String,
+    #[serde(default)]
+    pub stream_key: String,
+}
+
+impl StreamDestination {
+    /// Change de plateforme en gardant de côté le nom, le serveur et la clé de l'ancienne, et en remettant
+    /// ceux déjà saisis pour la nouvelle (sinon : serveur par défaut et clé vide)
+    pub fn switch_platform(&mut self, from: Platform, to: Platform) {
+        if from == to {
+            return;
+        }
+        self.remembered.retain(|r| r.platform != from);
+        if !self.server_url.trim().is_empty() || !self.stream_key.trim().is_empty() {
+            self.remembered.push(RememberedPlatform {
+                platform: from,
+                name: std::mem::take(&mut self.name),
+                server_url: std::mem::take(&mut self.server_url),
+                stream_key: std::mem::take(&mut self.stream_key),
+            });
+        }
+        self.platform = to;
+        if let Some(i) = self.remembered.iter().position(|r| r.platform == to) {
+            let r = self.remembered.remove(i);
+            self.name = r.name;
+            self.server_url = r.server_url;
+            self.stream_key = r.stream_key;
+        } else {
+            self.name = to.name().to_string();
+            self.server_url = to.default_server().to_string();
+            self.stream_key.clear();
+        }
+    }
 }
 
 fn yes() -> bool {
@@ -439,13 +484,11 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                             }
                         });
                     if d.platform != before {
-                        // Le serveur suit la plateforme tant qu'il n'a pas été modifié à la main
-                        if d.server_url.trim().is_empty() || d.server_url == before.default_server() {
-                            d.server_url = d.platform.default_server().to_string();
-                        }
-                        if d.name.trim().is_empty() || d.name == before.name() {
-                            d.name = d.platform.name().to_string();
-                        }
+                        // Chaque plateforme garde son serveur et sa clé sur cette carte
+                        let to = d.platform;
+                        d.platform = before;
+                        d.switch_platform(before, to);
+                        tab.shown_key = None;
                         changed = true;
                     }
                     ui.label("Nom :");
@@ -508,6 +551,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                         name: p.name().to_string(),
                         server_url: p.default_server().to_string(),
                         stream_key: String::new(),
+                        remembered: Vec::new(),
                     });
                     changed = true;
                 }
@@ -682,5 +726,46 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
 
     if changed {
         cfg.save();
+    }
+}
+
+#[cfg(test)]
+mod plateformes_tests {
+    use super::*;
+
+    fn dest(p: Platform, key: &str) -> StreamDestination {
+        StreamDestination {
+            enabled: true,
+            platform: p,
+            name: p.name().into(),
+            server_url: p.default_server().into(),
+            stream_key: key.into(),
+            remembered: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn chaque_plateforme_garde_sa_cle() {
+        let mut d = dest(Platform::YouTube, "cle-yt");
+        d.switch_platform(Platform::YouTube, Platform::Kick);
+        assert_eq!(d.platform, Platform::Kick);
+        assert_eq!(d.stream_key, "");
+        d.server_url = "rtmps://kick.example/app".into();
+        d.stream_key = "cle-kick".into();
+        d.switch_platform(Platform::Kick, Platform::YouTube);
+        assert_eq!((d.stream_key.as_str(), d.server_url.as_str()), ("cle-yt", "rtmp://a.rtmp.youtube.com/live2"));
+        d.switch_platform(Platform::YouTube, Platform::Kick);
+        assert_eq!((d.stream_key.as_str(), d.server_url.as_str()), ("cle-kick", "rtmps://kick.example/app"));
+        // Une seule mémoire par plateforme, et jamais la plateforme en cours
+        assert_eq!(d.remembered.len(), 1);
+        assert_eq!(d.remembered[0].platform, Platform::YouTube);
+    }
+
+    #[test]
+    fn ancien_fichier_sans_memoire() {
+        let raw = r#"{"destinations":[{"enabled":true,"platform":"YouTube","name":"YouTube","server_url":"rtmp://a","stream_key":"k"}]}"#;
+        let cfg: StreamConfig = serde_json::from_str(raw).unwrap();
+        assert!(cfg.destinations[0].remembered.is_empty());
+        assert!(cfg.auto_crop);
     }
 }

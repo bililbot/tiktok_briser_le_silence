@@ -839,6 +839,7 @@ mod tests {
             name: "YouTube".into(),
             server_url: "rtmp://127.0.0.1:19350/live2".into(),
             stream_key: "cle-de-test".into(),
+            remembered: Vec::new(),
         });
         let mut engine = StreamEngine::default();
         engine.start(&cfg).expect("start");

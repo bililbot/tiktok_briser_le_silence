@@ -11,6 +11,11 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.18.1] — 2026-12-10
+
+### Corrections
+- **🎯 Recadrage automatique du Stream** : l'image du live n'était plus trouvée quand la scène montrait un encart au fond uni (comme « DÉBAT ») en même temps que le rond de la caméra, et la plateforme recevait tout TikTok LIVE Studio. La régie essaie maintenant chaque paire de bords possible et garde le premier cadre 16:9 ou 9:16 complet.
+
 ## [2.18.0] — 2026-12-09
 
 ### Nouveautés

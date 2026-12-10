@@ -48,27 +48,35 @@ pub fn find_live_canvas(img: &RgbaImage) -> Option<[u32; 4]> {
     }
     let (cx, cy) = (w / 2, h / 2);
 
-    // 1. Bords gauche et droit : bande verticale de ±12 % de la hauteur autour du centre
+    // 1. Bords gauche et droit : colonnes unies sur une bande verticale de ±12 % de la hauteur autour du centre.
+    //    Il peut y en avoir dans l'image du live (encart au fond uni, rond de la caméra) : on les note toutes,
+    //    de l'intérieur vers l'extérieur, puis on essaie chaque paire de même couleur jusqu'à trouver un cadre
+    //    complet (bords haut et bas de cette couleur, forme 16:9 ou 9:16).
     let (y0, y1) = (cy - h * 12 / 100, cy + h * 12 / 100);
-    // Le fond est la couleur des premières colonnes unies trouvées des deux côtés. Une zone unie d'une autre
-    // couleur (le rond de la caméra, un aplat de la scène) est sautée : on essaie la couleur trouvée à gauche,
-    // puis celle trouvée à droite.
-    let first_left = |want: Option<[i32; 3]>| {
-        (0..cx).rev().find_map(|x| {
-            uniform_col(img, x, y0, y1).filter(|c| want.map(|wc| close(*c, wc, BG_TOL)).unwrap_or(true)).map(|c| (x, c))
-        })
-    };
-    let first_right = |want: Option<[i32; 3]>| {
-        (cx..w).find_map(|x| {
-            uniform_col(img, x, y0, y1).filter(|c| want.map(|wc| close(*c, wc, BG_TOL)).unwrap_or(true)).map(|c| (x, c))
-        })
-    };
-    let pair = first_left(None)
-        .and_then(|lo| first_right(Some(lo.1)).map(|ro| (lo, ro)))
-        .or_else(|| first_right(None).and_then(|ro| first_left(Some(ro.1)).map(|lo| (lo, ro))));
-    let (left_out, right_out) = pair?;
-    let bg = left_out.1;
-    let (l, r) = (left_out.0 + 1, right_out.0);
+    let left: Vec<(u32, [i32; 3])> = (0..cx).rev().filter_map(|x| uniform_col(img, x, y0, y1).map(|c| (x, c))).collect();
+    let right: Vec<(u32, [i32; 3])> = (cx..w).filter_map(|x| uniform_col(img, x, y0, y1).map(|c| (x, c))).collect();
+    let mut tried: Vec<[i32; 3]> = Vec::new();
+    for lo in &left {
+        // Une couleur déjà essayée (colonnes voisines d'un même aplat) ne donnera pas mieux
+        if tried.iter().any(|c| close(*c, lo.1, 2)) {
+            continue;
+        }
+        tried.push(lo.1);
+        if tried.len() > 40 {
+            break;
+        }
+        let Some(ro) = right.iter().find(|ro| close(ro.1, lo.1, BG_TOL)) else { continue };
+        if let Some(found) = frame_between(img, lo.0 + 1, ro.0, lo.1) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Cadre entre les colonnes l (incluse) et r (exclue), de fond `bg` : bords haut et bas, affinage, forme
+fn frame_between(img: &RgbaImage, l: u32, r: u32, bg: [i32; 3]) -> Option<[u32; 4]> {
+    let (w, h) = img.dimensions();
+    let cy = h / 2;
     if r <= l + 200 {
         return None;
     }
@@ -116,7 +124,6 @@ pub fn find_live_canvas(img: &RgbaImage) -> Option<[u32; 4]> {
     }
     Some([l, t, w - r, h - b])
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +166,27 @@ mod tests {
             }
         }
         img
+    }
+
+    #[test]
+    fn saute_un_encart_uni_et_la_camera() {
+        // Encart « DÉBAT » au fond uni dans la moitié gauche, avec du texte au milieu (colonnes unies au bord)
+        let mut img = with_camera(fake_window((421, 236, 1499, 842)), 1100, 1480);
+        for y in 385..755 {
+            for x in 436..824 {
+                let txt = (445..815).contains(&x) && (470..720).contains(&y) && (x + y) % 9 < 3;
+                let c = if txt { [240, 240, 240, 255] } else { [28, 22, 40, 255] };
+                img.put_pixel(x, y, Rgba(c));
+            }
+        }
+        // Barre d'outils au-dessus de l'aperçu
+        for y in 177..228 {
+            for x in 699..1219 {
+                let v = if x % 40 < 6 { 200 } else { 40 };
+                img.put_pixel(x, y, Rgba([v, v, v, 255]));
+            }
+        }
+        assert_eq!(find_live_canvas(&img), Some([421, 236, 1920 - 1499, 960 - 842]));
     }
 
     #[test]

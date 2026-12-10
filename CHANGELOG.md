@@ -11,6 +11,14 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.19.0] — 2026-12-10
+
+### Nouveautés
+- **💬 Chats de Twitch et YouTube dans la régie** (📡 Stream → Chats des plateformes). Les messages arrivent dans le chat de la régie avec une pastille 🟪 / 🟥 et passent par les mêmes outils que TikTok : demandes d'aide, filtre anti-insultes, questions, épinglage, jukebox. Lecture seule.
+  - Twitch : le nom de la chaîne suffit, sans compte.
+  - YouTube : API officielle, avec ta clé d'API gratuite (aide pas à pas dans la régie). Lecture toutes les 10 s pour tenir dans le quota gratuit.
+  - Kick : pas encore possible (pas d'accès officiel au chat).
+
 ## [2.18.1] — 2026-12-10
 
 ### Corrections

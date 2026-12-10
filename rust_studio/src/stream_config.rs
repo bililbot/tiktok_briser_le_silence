@@ -10,6 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::process::Command;
 
 use crate::stream_engine::{capture_preview, detect_ffmpeg, effective_bitrates, live_destinations, EngineStatus, StreamEngine, PREVIEW_FILE};
+use crate::ext_chat::{ChatPlatform, ExtChatConfig, ExtChats};
 use crate::{app_path, CREATE_NO_WINDOW};
 
 pub const STREAM_CONFIG_FILE: &str = "stream_config.json";
@@ -196,6 +197,8 @@ pub struct StreamConfig {
     pub crop_bottom: u32,
     /// 2.17.0 : trouver tout seul l'image du live dans TikTok LIVE Studio (sinon : recadrage à la main)
     pub auto_crop: bool,
+    /// 2.19.0 : chats Twitch, Kick et YouTube lus dans la régie
+    pub ext_chat: ExtChatConfig,
 }
 
 impl Default for StreamConfig {
@@ -219,6 +222,7 @@ impl Default for StreamConfig {
             crop_right: 0,
             crop_bottom: 0,
             auto_crop: true,
+            ext_chat: ExtChatConfig::default(),
         }
     }
 }
@@ -245,6 +249,7 @@ pub struct StreamTabUi {
     pub start_error: String,
     pub preview_seen: u32,
     pub detected_ffmpeg: Option<Option<String>>,
+    pub show_yt_key: bool,
 }
 
 fn fmt_duration(d: std::time::Duration) -> String {
@@ -408,6 +413,69 @@ pub fn launch_or_focus_tiktok_studio(custom: &str) {
         .spawn();
 }
 
+/// 2.19.0 : chats Twitch, Kick et YouTube affichés dans le chat de la régie
+fn render_ext_chats(ui: &mut egui::Ui, c: &mut ExtChatConfig, tab: &mut StreamTabUi, ext: &ExtChats) -> bool {
+    let mut changed = false;
+    hint(ui, "Les messages des plateformes cochées arrivent dans le chat de la régie, avec une pastille (🟪 Twitch, 🟥 YouTube). Ils passent par les mêmes outils que TikTok : demandes d'aide, filtre anti-insultes, questions, épinglage. Lecture seule : tu réponds sur chaque plateforme. Kick n'est pas encore possible : il n'offre pas d'accès officiel à son chat utilisable depuis ce PC.");
+    ui.add_space(4.0);
+    let status = |ui: &mut egui::Ui, p: ChatPlatform| {
+        if let Some(s) = ext.status(p) {
+            let col = if s.starts_with('🟢') {
+                Color32::from_rgb(34, 197, 94)
+            } else if s.starts_with('❌') {
+                Color32::from_rgb(248, 113, 113)
+            } else {
+                Color32::from_rgb(251, 191, 36)
+            };
+            ui.label(RichText::new(s).size(11.0).color(col));
+        }
+    };
+    egui::Grid::new("ext_chats_grid").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
+        changed |= ui.checkbox(&mut c.twitch_on, "🟪 Twitch").changed();
+        changed |= ui
+            .add(egui::TextEdit::singleline(&mut c.twitch_channel).hint_text("nom de ta chaîne (twitch.tv/…)").desired_width(260.0))
+            .changed();
+        status(ui, ChatPlatform::Twitch);
+        ui.end_row();
+
+
+        changed |= ui.checkbox(&mut c.youtube_on, "🟥 YouTube").changed();
+        changed |= ui
+            .add(egui::TextEdit::singleline(&mut c.youtube_channel).hint_text("@ta_chaîne ou adresse du direct").desired_width(260.0))
+            .changed();
+        status(ui, ChatPlatform::YouTube);
+        ui.end_row();
+
+        ui.label("");
+        ui.horizontal(|ui| {
+            ui.label("Clé d'API YouTube :");
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(&mut c.youtube_api_key)
+                        .password(!tab.show_yt_key)
+                        .hint_text("AIza…")
+                        .desired_width(150.0),
+                )
+                .changed();
+            if ui.small_button(if tab.show_yt_key { "🙈" } else { "👁" }).on_hover_text("Afficher ou cacher la clé").clicked() {
+                tab.show_yt_key = !tab.show_yt_key;
+            }
+        });
+        ui.end_row();
+    });
+    if c.youtube_on && c.youtube_api_key.trim().is_empty() {
+        ui.label(RichText::new("⚠️ YouTube a besoin de ta clé d'API pour lire le chat.").size(11.0).color(Color32::from_rgb(251, 191, 36)));
+    }
+    ui.collapsing("Comment obtenir la clé d'API YouTube (gratuite, 5 min)", |ui| {
+        hint(ui, "1. Va sur console.cloud.google.com et connecte-toi avec ton compte Google.");
+        hint(ui, "2. En haut, crée un projet (par exemple « Live Régie »).");
+        hint(ui, "3. Menu ☰ → API et services → Bibliothèque : cherche « YouTube Data API v3 », puis clique « Activer ».");
+        hint(ui, "4. API et services → Identifiants → Créer des identifiants → Clé API. Copie la clé et colle-la ici.");
+        hint(ui, "5. Conseillé : clique la clé → Restrictions d'API → « YouTube Data API v3 » seulement → Enregistrer.");
+        hint(ui, "La clé reste sur ce PC (stream_config.json). Le quota gratuit permet environ 4 h de chat par jour : la régie lit le chat YouTube toutes les 10 s. Colle l'adresse du direct plutôt que ta chaîne pour économiser le quota (la recherche du direct en coûte beaucoup).");
+    });
+    changed
+}
 fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::group(ui.style())
         .fill(Color32::from_rgb(24, 26, 34))
@@ -457,7 +525,7 @@ fn pick_exe(target: &mut String) -> bool {
     false
 }
 
-pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine) {
+pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut StreamTabUi, engine: &mut StreamEngine, ext: &ExtChats) {
     let mut changed = false;
     let auto_crop_status = engine.shared.lock().map(|sh| sh.auto_crop_status.clone()).unwrap_or_default();
 
@@ -466,6 +534,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     ui.add_space(8.0);
 
     section(ui, "🔴 DIFFUSION", |ui| changed |= render_broadcast(ui, cfg, tab, engine));
+    section(ui, "💬 CHATS DES PLATEFORMES (lecture)", |ui| changed |= render_ext_chats(ui, &mut cfg.ext_chat, tab, ext));
     let locked = engine.is_running();
     if locked {
         hint(ui, "🔒 Réglages verrouillés pendant la diffusion : arrête-la pour les modifier.");

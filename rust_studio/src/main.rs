@@ -3,6 +3,7 @@
 mod audio_spectrum;
 mod spotify_capture;
 mod live_canvas;
+mod ext_chat;
 mod stream_config;
 mod stream_engine;
 mod win_audio_media;
@@ -290,6 +291,9 @@ pub struct ChatCommentItem {
     pub avatar: String,
     pub is_question: bool,
     pub is_help_trigger: bool,
+    /// 2.19.0 : "Twitch", "Kick", "YouTube" (vide = TikTok)
+    #[serde(default)]
+    pub platform: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2209,6 +2213,7 @@ struct TelecommandeApp {
     stream_cfg: StreamConfig,
     stream_ui: StreamTabUi,
     stream_engine: stream_engine::StreamEngine,
+    ext_chats: ext_chat::ExtChats,
     yt_channels: yt_channels::YtChannels,
     /// Vidéo mise en pause depuis la régie (clé `yt:<id>` ou `file:<chemin>`) : sert au libellé Pause / Reprendre
     video_paused_for: Option<String>,
@@ -2269,6 +2274,7 @@ impl TelecommandeApp {
             stream_cfg: StreamConfig::load(),
             stream_ui: StreamTabUi::default(),
             stream_engine: stream_engine::StreamEngine::default(),
+            ext_chats: ext_chat::ExtChats::default(),
             yt_channels: yt_channels::YtChannels::new(),
             video_paused_for: None,
             stage_full: None,
@@ -5704,6 +5710,10 @@ impl TelecommandeApp {
                                                                 ("💬", Color32::from_rgb(56, 189, 248))
                                                             };
 
+                                                            let badge = ext_chat::badge(&c.platform);
+                                                            if !badge.is_empty() {
+                                                                ui.label(RichText::new(badge).size(11.0)).on_hover_text(format!("Message du chat {}", c.platform));
+                                                            }
                                                             ui.label(
                                                                 RichText::new(format!("{} {}:", tag, c.author))
                                                                     .strong()
@@ -7721,6 +7731,7 @@ impl eframe::App for TelecommandeApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.stream_engine.tick();
+        self.ext_chats.sync(&self.stream_cfg.ext_chat);
         if self.stream_engine.is_running() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
@@ -7798,7 +7809,7 @@ impl eframe::App for TelecommandeApp {
                             TelecommandeTab::Contenus => self.render_tab_contenus(ui),
                             TelecommandeTab::Public => self.render_tab_public(ui),
                             TelecommandeTab::Bilan => self.render_tab_bilan(ui),
-                            TelecommandeTab::Stream => stream_config::render_tab_stream(ui, &mut self.stream_cfg, &mut self.stream_ui, &mut self.stream_engine),
+                            TelecommandeTab::Stream => stream_config::render_tab_stream(ui, &mut self.stream_cfg, &mut self.stream_ui, &mut self.stream_engine, &self.ext_chats),
                             TelecommandeTab::Reglages => self.render_tab_reglages(ui),
                         }
                     });
@@ -7882,6 +7893,7 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                         let handle = val.get("handle").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         let text = val.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         let avatar = val.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let platform = val.get("platform").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         let is_question = text.contains('?');
                         let shield = st.shield_active;
                         st.journal.comments += 1;
@@ -7906,7 +7918,7 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                                 id,
                                 ts: now_secs(),
                                 time_label: local_time_label(),
-                                author: author.clone(),
+                                author: if platform.is_empty() { author.clone() } else { format!("{author} ({platform})") },
                                 handle: handle.clone(),
                                 text: text.clone(),
                                 handled: false,
@@ -8045,6 +8057,7 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                             avatar,
                             is_question,
                             is_help_trigger: is_help,
+                            platform,
                         });
                         if st.chat_comments.len() > 100 {
                             st.chat_comments.remove(0);

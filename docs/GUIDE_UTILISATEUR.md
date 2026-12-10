@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.18.1** : le nom et la version.
+- **LIVE RÉGIE v2.19.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -339,6 +339,13 @@ La régie peut envoyer ce que montre TikTok LIVE Studio sur **une ou plusieurs p
 > 🎤 Le son envoyé aux plateformes vient de ton **micro** et du **son du PC** réglés par défaut dans Windows, pas des réglages audio de TikTok LIVE Studio.
 >
 > 📶 Chaque plateforme ajoute environ 6 Mbit/s d'envoi sur ta connexion, en plus de TikTok.
+
+### Voir aussi le chat de Twitch et YouTube
+Dans **📡 Stream → 💬 Chats des plateformes**, coche une plateforme et indique ta chaîne : ses messages arrivent dans le chat de la régie avec une pastille (🟪 Twitch, 🟥 YouTube). Ils passent par les mêmes outils que TikTok : demandes d'aide (avec la plateforme notée à côté du pseudo), filtre anti-insultes, questions, épinglage, jukebox. C'est de la lecture seule : pour répondre, va sur la plateforme.
+- **Twitch** : tape juste le nom de ta chaîne. Aucun compte ni clé.
+- **YouTube** : il faut une **clé d'API YouTube** gratuite (la régie explique comment l'obtenir en 5 min, dans « Comment obtenir la clé »). Indique ton **@pseudo**, ou mieux l'**adresse du direct** : chercher le direct de ta chaîne coûte beaucoup de quota. Le chat YouTube est lu toutes les 10 s, donc les messages arrivent avec un peu de retard. Le quota gratuit permet environ 4 h de chat par jour.
+- **Kick** n'est pas encore possible : Kick n'offre pas d'accès officiel à son chat utilisable depuis ton PC.
+- Le petit texte à droite de chaque plateforme dit si son chat est connecté (🟢), en attente (⏳/🔄) ou en erreur (❌, avec la raison).
 
 ### Si le chat se coupe
 Pas besoin de toucher à quoi que ce soit : la régie **se reconnecte toute seule**. Le statut du chat indique « nouvelle tentative dans N s ».

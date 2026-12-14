@@ -11,6 +11,11 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.19.1] — 2026-12-14
+
+### Corrections
+- **🎯 Recadrage automatique du Stream en mode « Invités multiples »** : l'image du live (toi en haut, les cases des invités en bas) est presque carrée. La régie ne cherchait qu'une image 16:9 ou 9:16 et envoyait donc tout TikTok LIVE Studio. Elle accepte maintenant toute forme entre 9:16 et 16:9.
+
 ## [2.19.0] — 2026-12-10
 
 ### Nouveautés

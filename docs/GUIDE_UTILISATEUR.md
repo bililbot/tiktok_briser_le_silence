@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.19.0** : le nom et la version.
+- **LIVE RÉGIE v2.19.1** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -327,6 +327,7 @@ La régie peut envoyer ce que montre TikTok LIVE Studio sur **une ou plusieurs p
    - Chaque carte retient le serveur et la clé de chaque plateforme : si tu passes une carte de YouTube à Kick puis reviens à YouTube, ta clé YouTube revient. Seule la plateforme choisie sur la carte est diffusée. Pour diffuser sur plusieurs plateformes, fais **une carte par plateforme**.
 3. Clique **📸 Aperçu de la capture** pour voir ce qui sera envoyé. Avec **🎯 Automatique** (bloc « Image et son », coché d'office), la régie trouve l'image du live dans TikTok LIVE Studio et enlève tout le reste : menus, chat, boutons. Elle la recherche à chaque aperçu et à chaque lancement de la diffusion, donc ça marche même si tu as agrandi ou déplacé la fenêtre.
    - Clique aussi **🖥️ Plein cadre TikTok** (à côté du bouton de la scène 16:9) : sinon la barre de titre de la scène apparaît en haut de l'image.
+   - Ça marche aussi en mode **Invités multiples** : l'image envoyée comprend alors toi et les cases des invités. Si tu changes de mode pendant la diffusion, arrête puis relance la diffusion pour que la régie recadre de nouveau.
    - Si l'image n'est pas trouvée (message orange), la régie utilise le **recadrage à la main** (gauche, haut, droite, bas, en pixels).
 
 **À chaque live :**

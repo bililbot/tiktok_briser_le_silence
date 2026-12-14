@@ -118,7 +118,9 @@ fn frame_between(img: &RgbaImage, l: u32, r: u32, bg: [i32; 3]) -> Option<[u32; 
 
     // 3. Forme 16:9 ou 9:16
     let ratio = (r - l) as f64 / (b - t) as f64;
-    let ok = [16.0 / 9.0, 9.0 / 16.0].iter().any(|want| (ratio / want - 1.0).abs() <= RATIO_TOL);
+    // 2.19.1 : en mode « Invités multiples », l'image du live (hôte + cases des invités) est presque carrée.
+    // On accepte donc toute forme entre 9:16 et 16:9 (à 4 % près).
+    let ok = ratio >= 9.0 / 16.0 * (1.0 - RATIO_TOL) && ratio <= 16.0 / 9.0 * (1.0 + RATIO_TOL);
     if !ok {
         return None;
     }
@@ -206,6 +208,13 @@ mod tests {
         // 9:16 : 340 x 604
         let img = fake_window((790, 200, 1130, 804));
         assert_eq!(find_live_canvas(&img), Some([790, 200, 1920 - 1130, 960 - 804]));
+    }
+
+    #[test]
+    fn trouve_l_apercu_des_invites_multiples() {
+        // Hôte en haut, grille d'invités en bas : image presque carrée
+        let img = fake_window((565, 120, 1355, 840));
+        assert_eq!(find_live_canvas(&img), Some([565, 120, 1920 - 1355, 960 - 840]));
     }
 
     #[test]

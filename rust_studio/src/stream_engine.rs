@@ -4,15 +4,15 @@
 //! - Image : FFmpeg (≥ 8) capture la fenêtre avec Windows Graphics Capture (filtre `gfxcapture`),
 //!   ce qui marche même quand elle est cachée derrière d'autres fenêtres, mais pas quand elle est réduite :
 //!   le moteur la réaffiche donc sans lui donner le focus.
-//! - Son : la régie capte elle-même le son du PC (WASAPI « loopback ») et le micro par défaut,
-//!   et les envoie à FFmpeg en PCM brut par deux connexions TCP locales (127.0.0.1).
-//!   Les blancs (le loopback ne fournit rien quand le PC est muet) sont comblés par du silence
-//!   calé sur l'horloge, pour que le son reste synchronisé.
+//! - Son (2.20.0, `audio_mix`) : la régie capte elle-même chaque programme coché et le micro, applique leurs
+//!   volumes et fabrique un son complet et, si une plateforme le demande, un son « sans musique ». Chaque son
+//!   part vers FFmpeg en PCM brut par une connexion TCP locale (127.0.0.1) ; les blancs sont comblés par du
+//!   silence calé sur l'horloge, pour que le son reste synchronisé.
 //! - Les clés de stream ne s'affichent jamais : elles sont masquées dans le journal de FFmpeg.
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -23,12 +23,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Media::Audio::{
-    eCapture, eConsole, eMultimedia, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
-    MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
-};
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
 
+use crate::audio_mix::{spawn_mixer, MixOutput, MixSettings, RATE};
 use crate::stream_config::{tiktok_studio_window, StreamConfig};
 use crate::{app_path, CREATE_NO_WINDOW};
 
@@ -227,171 +223,6 @@ fn effective_crop(ffmpeg: &str, hwnd: HWND, cfg: &StreamConfig) -> ([u32; 4], St
     }
 }
 
-// ───────────────────────────── Son ─────────────────────────────
-
-#[derive(Clone, Copy, PartialEq)]
-enum SampleKind {
-    F32,
-    I16,
-    I32,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum AudioSource {
-    PcSound,
-    Mic,
-}
-
-struct OpenedAudio {
-    client: IAudioClient,
-    capture: IAudioCaptureClient,
-    channels: usize,
-    rate: u32,
-    kind: SampleKind,
-}
-
-unsafe fn open_audio(src: AudioSource) -> windows::core::Result<Option<OpenedAudio>> {
-    let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-    let flow = if src == AudioSource::PcSound { eRender } else { eCapture };
-    let device = enumerator
-        .GetDefaultAudioEndpoint(flow, eConsole)
-        .or_else(|_| enumerator.GetDefaultAudioEndpoint(flow, eMultimedia))?;
-    let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
-    let fmt_ptr = client.GetMixFormat()?;
-    let fmt: WAVEFORMATEX = *fmt_ptr;
-    let channels = fmt.nChannels.max(1) as usize;
-    let rate = fmt.nSamplesPerSec.max(8000);
-    let bits = fmt.wBitsPerSample;
-    let tag = if fmt.wFormatTag == 0xFFFE {
-        let ext: WAVEFORMATEXTENSIBLE = std::ptr::read_unaligned(fmt_ptr as *const WAVEFORMATEXTENSIBLE);
-        ext.SubFormat.data1 as u16
-    } else {
-        fmt.wFormatTag
-    };
-    let kind = match (tag, bits) {
-        (3, 32) => Some(SampleKind::F32),
-        (1, 16) => Some(SampleKind::I16),
-        (1, 32) => Some(SampleKind::I32),
-        _ => None,
-    };
-    let flags = if src == AudioSource::PcSound { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 };
-    let init = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, fmt_ptr, None);
-    CoTaskMemFree(Some(fmt_ptr as *const _));
-    init?;
-    let Some(kind) = kind else { return Ok(None) };
-    let capture: IAudioCaptureClient = client.GetService()?;
-    client.Start()?;
-    Ok(Some(OpenedAudio { client, capture, channels, rate, kind }))
-}
-
-/// Lit tout ce que Windows a capturé et l'ajoute à `out` en stéréo flottante entrelacée
-unsafe fn drain_audio(a: &OpenedAudio, out: &mut Vec<f32>) -> windows::core::Result<()> {
-    loop {
-        if a.capture.GetNextPacketSize()? == 0 {
-            return Ok(());
-        }
-        let mut data: *mut u8 = std::ptr::null_mut();
-        let mut frames: u32 = 0;
-        let mut flags: u32 = 0;
-        a.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
-        let n = frames as usize;
-        let ch = a.channels;
-        if flags & 0x2 != 0 || data.is_null() {
-            out.extend(std::iter::repeat(0.0).take(n * 2));
-        } else {
-            let sample = |i: usize| -> f32 {
-                match a.kind {
-                    SampleKind::F32 => *(data as *const f32).add(i),
-                    SampleKind::I16 => *(data as *const i16).add(i) as f32 / 32768.0,
-                    SampleKind::I32 => *(data as *const i32).add(i) as f32 / 2_147_483_648.0,
-                }
-            };
-            for f in 0..n {
-                let l = sample(f * ch);
-                let r = if ch > 1 { sample(f * ch + 1) } else { l };
-                out.push(l);
-                out.push(r);
-            }
-        }
-        a.capture.ReleaseBuffer(frames)?;
-    }
-}
-
-/// Fil d'un flux audio : ouvre le périphérique, annonce sa fréquence, attend FFmpeg puis envoie le son
-fn spawn_audio_feeder(src: AudioSource, listener: TcpListener, stop: Arc<AtomicBool>, rate_tx: mpsc::Sender<u32>) {
-    thread::spawn(move || {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        }
-        let mut audio = unsafe { open_audio(src) }.ok().flatten();
-        let rate = audio.as_ref().map(|a| a.rate).unwrap_or(48_000);
-        let _ = rate_tx.send(rate);
-
-        // Attente de la connexion de FFmpeg (abandon si la diffusion est arrêtée entre-temps)
-        let _ = listener.set_nonblocking(true);
-        let wait_start = Instant::now();
-        let mut stream: TcpStream = loop {
-            if stop.load(Ordering::Relaxed) || wait_start.elapsed() > Duration::from_secs(20) {
-                return;
-            }
-            match listener.accept() {
-                Ok((s, _)) => break s,
-                Err(_) => thread::sleep(Duration::from_millis(20)),
-            }
-        };
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_nodelay(true);
-
-        let start = Instant::now();
-        let rate_f = rate as f64;
-        let mut written: u64 = 0;
-        let mut buf: Vec<f32> = Vec::with_capacity(rate as usize);
-        let mut bytes: Vec<u8> = Vec::with_capacity(rate as usize * 8);
-        while !stop.load(Ordering::Relaxed) {
-            thread::sleep(Duration::from_millis(10));
-            buf.clear();
-            if let Some(a) = audio.as_ref() {
-                if unsafe { drain_audio(a, &mut buf) }.is_err() {
-                    // Périphérique débranché ou changé : on continue en silence
-                    unsafe {
-                        let _ = a.client.Stop();
-                    }
-                    audio = None;
-                }
-            }
-            let expected = start.elapsed().as_secs_f64() * rate_f;
-            let mut frames = (buf.len() / 2) as u64;
-            // Trop d'avance (horloge de la carte son plus rapide) : on jette ce paquet
-            if (written + frames) as f64 > expected + rate_f * 0.5 {
-                continue;
-            }
-            // Retard (pas de son capté) : on comble avec du silence, en gardant 20 ms de marge
-            let behind = expected - rate_f * 0.02 - (written + frames) as f64;
-            if behind > rate_f * 0.04 {
-                let pad = behind as u64;
-                buf.extend(std::iter::repeat(0.0).take(pad as usize * 2));
-                frames += pad;
-            }
-            if frames == 0 {
-                continue;
-            }
-            bytes.clear();
-            for s in &buf {
-                bytes.extend_from_slice(&s.clamp(-1.0, 1.0).to_le_bytes());
-            }
-            if stream.write_all(&bytes).is_err() {
-                break; // FFmpeg s'est arrêté
-            }
-            written += frames;
-        }
-        if let Some(a) = audio {
-            unsafe {
-                let _ = a.client.Stop();
-            }
-        }
-    });
-}
-
 // ───────────────────────────── Moteur ─────────────────────────────
 
 #[derive(Clone, PartialEq)]
@@ -427,6 +258,8 @@ pub struct StreamEngine {
     capture_hwnd: Option<HWND>,
     last_window_check: Instant,
     pub window_restored_count: u32,
+    /// Réglages du son, lus en direct par le mélangeur (volumes et cases modifiables pendant la diffusion)
+    pub mix: Arc<Mutex<MixSettings>>,
 }
 
 impl Default for StreamEngine {
@@ -441,8 +274,35 @@ impl Default for StreamEngine {
             capture_hwnd: None,
             last_window_check: Instant::now(),
             window_restored_count: 0,
+            mix: Arc::new(Mutex::new(MixSettings::default())),
         }
     }
+}
+
+/// Réglages du son tirés de la configuration
+pub fn mix_settings(cfg: &StreamConfig) -> MixSettings {
+    MixSettings {
+        apps_on: cfg.audio_pc,
+        mic_on: cfg.audio_mic,
+        mic_volume: cfg.mic_volume,
+        sources: cfg.sound_sources.clone(),
+    }
+}
+
+/// Pour chaque plateforme diffusée (dans l'ordre de `live_destinations`) : vrai si elle reçoit le son sans musique
+pub fn destinations_no_music(cfg: &StreamConfig) -> Vec<bool> {
+    ready_destinations(cfg).map(|d| d.no_music && cfg.audio_pc).collect()
+}
+
+/// Sons à fabriquer : (son complet ?, son sans musique ?)
+fn needed_tracks(no_music: &[bool]) -> (bool, bool) {
+    (no_music.iter().any(|n| !n), no_music.iter().any(|n| *n))
+}
+
+/// Options de la sortie `tee` pour une plateforme : avec deux sons, chacune ne reçoit que le sien
+fn tee_slave(url: &str, track: Option<usize>) -> String {
+    let select = track.map(|t| format!("select=\\'v:0,a:{t}\\':")).unwrap_or_default();
+    format!("[f=flv:{select}onfail=ignore:flvflags=no_duration_filesize]{url}")
 }
 
 /// Plateformes diffusées (2.18.0 : toutes celles cochées et prêtes, une ou plusieurs à la fois)
@@ -561,20 +421,27 @@ impl StreamEngine {
             return Err(format!("{what} est réduit dans la barre des tâches et n'a pas pu être réaffiché : clique dessus, puis relance."));
         }
 
-        // Son : un fil par source, chacun sur son port local
+        // Son : le mélangeur fabrique le son complet et/ou le son sans musique, chacun sur son port local
         self.stop_flag = Arc::new(AtomicBool::new(false));
-        let mut audio_inputs: Vec<(u16, u32)> = Vec::new();
-        for (enabled, src) in [(cfg.audio_pc, AudioSource::PcSound), (cfg.audio_mic, AudioSource::Mic)] {
-            if !enabled {
-                continue;
+        let no_music = destinations_no_music(cfg);
+        let (want_full, want_clean) = needed_tracks(&no_music);
+        let mut audio_inputs: Vec<u16> = Vec::new();
+        if cfg.audio_pc || cfg.audio_mic {
+            let mut outputs = Vec::new();
+            for (wanted, clean) in [(want_full, false), (want_clean, true)] {
+                if !wanted {
+                    continue;
+                }
+                let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Port local indisponible : {e}"))?;
+                audio_inputs.push(listener.local_addr().map_err(|e| e.to_string())?.port());
+                outputs.push(MixOutput { listener, no_music: clean });
             }
-            let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Port local indisponible : {e}"))?;
-            let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-            let (tx, rx) = mpsc::channel();
-            spawn_audio_feeder(src, listener, self.stop_flag.clone(), tx);
-            let rate = rx.recv_timeout(Duration::from_secs(4)).unwrap_or(48_000);
-            audio_inputs.push((port, rate));
+            if let Ok(mut m) = self.mix.lock() {
+                *m = mix_settings(cfg);
+            }
+            spawn_mixer(self.mix.clone(), outputs, self.stop_flag.clone());
         }
+        let two_tracks = audio_inputs.len() == 2;
 
         let (crop, crop_msg) = effective_crop(&ffmpeg, hwnd, cfg);
         if let Ok(mut sh) = self.shared.lock() {
@@ -588,21 +455,18 @@ impl StreamEngine {
              pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=nv12[v];",
             src = gfxcapture_source(hwnd, fps, crop)
         );
-        match audio_inputs.len() {
-            0 => graph.push_str("anullsrc=r=48000:cl=stereo[a]"),
-            1 => graph.push_str("[0:a]aresample=48000:async=1000[a]"),
-            n => {
-                for i in 0..n {
-                    graph.push_str(&format!("[{i}:a]"));
-                }
-                graph.push_str(&format!("amix=inputs={n}:duration=longest:normalize=0,aresample=48000:async=1000[a]"));
-            }
+        if audio_inputs.is_empty() {
+            graph.push_str("anullsrc=r=48000:cl=stereo[a0]");
+        } else {
+            let parts: Vec<String> = (0..audio_inputs.len()).map(|i| format!("[{i}:a]aresample=48000:async=1000[a{i}]")).collect();
+            graph.push_str(&parts.join(";"));
         }
 
         // Pas de -nostdin : l'arrêt propre envoie « q » sur l'entrée standard de FFmpeg
         let mut args: Vec<String> =
             ["-hide_banner", "-loglevel", "warning", "-stats"].iter().map(|s| s.to_string()).collect();
-        for (port, rate) in &audio_inputs {
+        for port in &audio_inputs {
+            let rate = RATE;
             args.extend(
                 [
                     "-thread_queue_size",
@@ -620,7 +484,10 @@ impl StreamEngine {
                 .map(|s| s.to_string()),
             );
         }
-        args.extend(["-filter_complex".to_string(), graph, "-map".into(), "[v]".into(), "-map".into(), "[a]".into()]);
+        args.extend(["-filter_complex".to_string(), graph, "-map".into(), "[v]".into()]);
+        for i in 0..audio_inputs.len().max(1) {
+            args.extend(["-map".into(), format!("[a{i}]")]);
+        }
         args.extend(encoder_args(cfg));
         args.extend(
             ["-c:a", "aac", "-b:a", &format!("{}k", effective_bitrates(cfg).1), "-ar", "48000", "-ac", "2"]
@@ -632,9 +499,11 @@ impl StreamEngine {
         } else {
             // Plusieurs plateformes : une seule image encodée, envoyée à chacune ; si l'une échoue
             // (clé refusée, coupure), les autres continuent
+            // Deux sons : le complet est le 1er (a:0), le sans musique le 2e (a:1)
             let tee = dests
                 .iter()
-                .map(|d| format!("[f=flv:onfail=ignore:flvflags=no_duration_filesize]{}", d.1))
+                .zip(no_music.iter().chain(std::iter::repeat(&false)))
+                .map(|(d, clean)| tee_slave(&d.1, two_tracks.then_some(usize::from(*clean))))
                 .collect::<Vec<_>>()
                 .join("|");
             args.extend(["-flags".into(), "+global_header".into(), "-f".into(), "tee".into(), tee]);
@@ -878,6 +747,7 @@ mod tests {
             server_url: "rtmp://127.0.0.1:19350/live2".into(),
             stream_key: "cle-de-test".into(),
             remembered: Vec::new(),
+            no_music: false,
         });
         let mut engine = StreamEngine::default();
         engine.start(&cfg).expect("start");
@@ -903,6 +773,7 @@ mod tests {
             server_url: server.into(),
             stream_key: key.into(),
             remembered: Vec::new(),
+            no_music: false,
         }
     }
 
@@ -936,7 +807,8 @@ mod tests {
     }
 
     /// Essai réel de multistream, sur ce PC seulement : deux FFmpeg locaux jouent YouTube et Kick.
-    /// STREAM_TEST_DIR=dossier ; capture la scène 16:9 de la régie (ouverte), sans son.
+    /// STREAM_TEST_DIR=dossier ; capture la scène 16:9 de la régie (ouverte) et le son de Spotify (à faire jouer) :
+    /// « YouTube » le reçoit, « Kick » (sans musique) non.
     /// `cargo test --release --bin Telecommande_Live_Rust multistream_local -- --ignored --nocapture`
     #[test]
     #[ignore]
@@ -960,10 +832,17 @@ mod tests {
         let mut cfg = StreamConfig::default();
         cfg.capture_source = "scene_16_9".into();
         cfg.audio_mic = false;
-        cfg.audio_pc = false;
+        // 2.20.0 : son des programmes ; Spotify (🎵) part vers « YouTube » mais pas vers « Kick » (sans musique)
+        cfg.audio_pc = true;
+        let key = std::env::var("SON_PROGRAMME").unwrap_or_else(|_| "spotify.exe".into());
+        let mut src = crate::audio_mix::SoundSource::new_for(&key);
+        src.music = true;
+        cfg.sound_sources = vec![src];
         cfg.video_kbps = 9000;
         cfg.destinations.push(dest(Platform::YouTube, "rtmp://127.0.0.1:19350/app", "cle-19350", true));
-        cfg.destinations.push(dest(Platform::Kick, "rtmp://127.0.0.1:19351/app/", "cle-19351", true));
+        let mut kick = dest(Platform::Kick, "rtmp://127.0.0.1:19351/app/", "cle-19351", true);
+        kick.no_music = true;
+        cfg.destinations.push(kick);
         let mut engine = StreamEngine::default();
         engine.start(&cfg).expect("start");
         for _ in 0..90 {

@@ -536,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "briser_le_silence_rust"
-version = "2.19.1"
+version = "2.20.0"
 dependencies = [
  "base64 0.22.1",
  "eframe",
@@ -550,6 +550,7 @@ dependencies = [
  "tiny_http",
  "ureq",
  "windows 0.58.0",
+ "windows-core 0.58.0",
  "winresource",
 ]
 

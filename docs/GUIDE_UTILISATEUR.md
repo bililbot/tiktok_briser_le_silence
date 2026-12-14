@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.19.1** : le nom et la version.
+- **LIVE RÉGIE v2.20.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -337,9 +337,19 @@ La régie peut envoyer ce que montre TikTok LIVE Studio sur **une ou plusieurs p
 
 > ⚠️ **Ne réduis pas TikTok LIVE Studio** dans la barre des tâches pendant la diffusion : une fenêtre réduite ne donne plus d'image, et la régie la réaffiche automatiquement. Tu peux en revanche la cacher derrière d'autres fenêtres.
 >
-> 🎤 Le son envoyé aux plateformes vient de ton **micro** et du **son du PC** réglés par défaut dans Windows, pas des réglages audio de TikTok LIVE Studio.
+> 🎤 Le son envoyé aux plateformes vient de ton **micro** et des **programmes** cochés dans « 🎚️ Sources du son » (voir ci-dessous), pas des réglages audio de TikTok LIVE Studio.
 >
 > 📶 Chaque plateforme ajoute environ 6 Mbit/s d'envoi sur ta connexion, en plus de TikTok.
+
+### Choisir le son envoyé (🎚️ Sources du son)
+Dans **📡 Stream → 🎚️ Sources du son**, chaque programme qui fait du son apparaît tout seul : Spotify, Chrome, TikTok LIVE Studio (la voix des invités), **Régie** (tes scènes, vidéos et jingles)… Le petit indicateur vert bouge quand il joue.
+- **Case** : le son de ce programme part dans le Stream, ou pas. Décoche par exemple Discord ou les notifications.
+- **Curseur** : son volume dans le Stream, de 0 à 200 %. Le micro a aussi le sien.
+- **🎵 Musique** : clique pour marquer un programme comme musique. Spotify et les navigateurs le sont d'office.
+- Sur chaque carte de plateforme, coche **🎵🚫 Sans musique** : cette plateforme reçoit le son sans les programmes marqués 🎵. Par exemple YouTube sans musique, pour éviter les blocages pour droits d'auteur, et Twitch avec.
+- Les cases et les volumes marchent **aussi pendant la diffusion**. Le choix « Sans musique » d'une plateforme, lui, se règle avant de lancer.
+- 🎧 Avec des haut-parleurs, ton micro capte la musique de la pièce : prends un casque pour un son « sans musique » vraiment propre.
+- Le volume d'un programme dans le mélangeur de volume de Windows compte aussi : s'il y est très bas, il sera faible dans le Stream.
 
 ### Voir aussi le chat de Twitch et YouTube
 Dans **📡 Stream → 💬 Chats des plateformes**, coche une plateforme et indique ta chaîne : ses messages arrivent dans le chat de la régie avec une pastille (🟪 Twitch, 🟥 YouTube). Ils passent par les mêmes outils que TikTok : demandes d'aide (avec la plateforme notée à côté du pseudo), filtre anti-insultes, questions, épinglage, jukebox. C'est de la lecture seule : pour répondre, va sur la plateforme.

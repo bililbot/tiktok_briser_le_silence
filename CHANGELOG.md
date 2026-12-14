@@ -11,6 +11,15 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.20.0] — 2026-12-14
+
+### Nouveautés
+- **🎚️ Sources du son du Stream** (📡 Stream) : chaque programme qui fait du son apparaît tout seul (Spotify, navigateur, TikTok LIVE Studio, scènes de la régie…), avec un indicateur de niveau. Tu choisis ce qui part, le **volume de chaque source** (et du micro), et ce qui est de la 🎵 musique. Les réglages marchent pendant la diffusion.
+- **🎵🚫 Sans musique** sur chaque carte de plateforme : par exemple YouTube sans Spotify (droits d'auteur), Twitch avec. Une seule image encodée ; deux sons seulement si besoin.
+
+### Changements
+- Le Stream n'envoie plus tout le son du PC : seulement le micro et les programmes cochés. Les sons de Windows (notifications) ne partent plus.
+
 ## [2.19.1] — 2026-12-14
 
 ### Corrections

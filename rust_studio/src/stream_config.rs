@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-use crate::stream_engine::{capture_preview, detect_ffmpeg, effective_bitrates, live_destinations, EngineStatus, StreamEngine, PREVIEW_FILE};
+use crate::stream_engine::{capture_preview, detect_ffmpeg, effective_bitrates, live_destinations, mix_settings, EngineStatus, StreamEngine, PREVIEW_FILE};
+use crate::audio_mix::{active_apps, SoundSource, REGIE_KEY};
 use crate::ext_chat::{ChatPlatform, ExtChatConfig, ExtChats};
 use crate::{app_path, CREATE_NO_WINDOW};
 
@@ -120,6 +121,9 @@ pub struct StreamDestination {
     /// en revenant dessus (jamais diffusées : seule la plateforme choisie compte)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<RememberedPlatform>,
+    /// 2.20.0 : son sans les sources marquées 🎵 musique (droits d'auteur)
+    #[serde(default)]
+    pub no_music: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -199,6 +203,10 @@ pub struct StreamConfig {
     pub auto_crop: bool,
     /// 2.19.0 : chats Twitch, Kick et YouTube lus dans la régie
     pub ext_chat: ExtChatConfig,
+    /// 2.20.0 : programmes dont le son peut partir dans le Stream (case, volume, 🎵 musique)
+    pub sound_sources: Vec<SoundSource>,
+    /// Volume du micro, en %
+    pub mic_volume: u32,
 }
 
 impl Default for StreamConfig {
@@ -223,6 +231,8 @@ impl Default for StreamConfig {
             crop_bottom: 0,
             auto_crop: true,
             ext_chat: ExtChatConfig::default(),
+            sound_sources: Vec::new(),
+            mic_volume: 100,
         }
     }
 }
@@ -534,6 +544,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     ui.add_space(8.0);
 
     section(ui, "🔴 DIFFUSION", |ui| changed |= render_broadcast(ui, cfg, tab, engine));
+    section(ui, "🎚️ SOURCES DU SON", |ui| changed |= render_sound_sources(ui, cfg, engine.is_running()));
     section(ui, "💬 CHATS DES PLATEFORMES (lecture)", |ui| changed |= render_ext_chats(ui, &mut cfg.ext_chat, tab, ext));
     let locked = engine.is_running();
     if locked {
@@ -612,6 +623,10 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                     }
                     ui.label("Nom :");
                     changed |= ui.add(egui::TextEdit::singleline(&mut d.name).desired_width(140.0)).changed();
+                    changed |= ui
+                        .checkbox(&mut d.no_music, "🎵🚫 Sans musique")
+                        .on_hover_text("Cette plateforme reçoit le son sans les programmes marqués 🎵 (Spotify…), pour éviter les blocages pour droits d'auteur. Réglage des sources : bloc « Sources du son ».")
+                        .changed();
                     if ui.button("🗑️").on_hover_text("Supprimer cette plateforme").clicked() {
                         remove = Some(i);
                     }
@@ -670,6 +685,7 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                         server_url: p.default_server().to_string(),
                         stream_key: String::new(),
                         remembered: Vec::new(),
+                        no_music: false,
                     });
                     changed = true;
                 }
@@ -746,12 +762,6 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
             );
             ui.end_row();
 
-            ui.label("Son :");
-            ui.horizontal(|ui| {
-                changed |= ui.checkbox(&mut cfg.audio_mic, "🎤 Micro").changed();
-                changed |= ui.checkbox(&mut cfg.audio_pc, "🔊 Son du PC").changed();
-            });
-            ui.end_row();
 
             ui.label("Recadrage :");
             let auto_possible = cfg.capture_source == "tiktok_studio";
@@ -845,6 +855,95 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
     if changed {
         cfg.save();
     }
+    // Volumes et cases du son : appliqués en direct par le mélangeur
+    if let Ok(mut m) = engine.mix.lock() {
+        let s = mix_settings(cfg);
+        if *m != s {
+            *m = s;
+        }
+    }
+}
+
+/// Petit indicateur de niveau
+fn level_bar(ui: &mut egui::Ui, peak: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(70.0, 8.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(40, 44, 56));
+    let p = peak.clamp(0.0, 1.0).sqrt();
+    if p > 0.01 {
+        let mut r = rect;
+        r.set_width(rect.width() * p);
+        let col = if p > 0.9 { Color32::from_rgb(248, 113, 113) } else { Color32::from_rgb(74, 222, 128) };
+        ui.painter().rect_filled(r, 2.0, col);
+    }
+}
+
+/// 2.20.0 : sources du son, programme par programme
+fn render_sound_sources(ui: &mut egui::Ui, cfg: &mut StreamConfig, running: bool) -> bool {
+    let mut changed = false;
+    hint(ui, "Choisis ce qui part dans le Stream : chaque programme qui fait du son apparaît ici tout seul. Les volumes et les cases marchent aussi pendant la diffusion. Les programmes marqués 🎵 sont retirés du son des plateformes réglées « Sans musique » (sur leur carte).");
+    ui.add_space(4.0);
+    let active = active_apps();
+    if !cfg.sound_sources.iter().any(|s| s.key == REGIE_KEY) {
+        cfg.sound_sources.insert(0, SoundSource::new_for(REGIE_KEY));
+        changed = true;
+    }
+    for a in &active {
+        if !cfg.sound_sources.iter().any(|s| s.key == a.key) {
+            cfg.sound_sources.push(SoundSource::new_for(&a.key));
+            changed = true;
+        }
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+
+    let mut remove: Option<usize> = None;
+    egui::Grid::new("sound_sources_grid").num_columns(5).spacing([10.0, 6.0]).show(ui, |ui| {
+        changed |= ui.checkbox(&mut cfg.audio_mic, RichText::new("🎤 Micro").strong()).changed();
+        ui.label("");
+        changed |= ui.add(egui::Slider::new(&mut cfg.mic_volume, 0..=200).suffix(" %")).changed();
+        ui.label("");
+        ui.label("");
+        ui.end_row();
+
+        changed |= ui
+            .checkbox(&mut cfg.audio_pc, RichText::new("🔊 Son des programmes").strong())
+            .on_hover_text("Décoché : seul le micro part dans le Stream")
+            .changed();
+        ui.end_row();
+
+        for (i, s) in cfg.sound_sources.iter_mut().enumerate() {
+            let live = active.iter().find(|a| a.key == s.key);
+            ui.add_enabled_ui(cfg.audio_pc, |ui| {
+                changed |= ui.checkbox(&mut s.send, format!("    {}", s.label)).changed();
+            });
+            level_bar(ui, live.map(|a| a.peak).unwrap_or(0.0));
+            ui.add_enabled_ui(cfg.audio_pc && s.send, |ui| {
+                changed |= ui.add(egui::Slider::new(&mut s.volume, 0..=200).suffix(" %")).changed();
+            });
+            changed |= ui
+                .selectable_label(s.music, if s.music { "🎵 Musique" } else { "    —    " })
+                .on_hover_text("Clic : marquer ou non comme musique (retirée du son « sans musique »)")
+                .clicked()
+                .then(|| s.music = !s.music)
+                .is_some();
+            if live.is_none() && s.key != REGIE_KEY {
+                if ui.small_button("🗑️").on_hover_text("Retirer de la liste (il reviendra s'il refait du son)").clicked() {
+                    remove = Some(i);
+                }
+            } else {
+                ui.label("");
+            }
+            ui.end_row();
+        }
+    });
+    if let Some(i) = remove {
+        cfg.sound_sources.remove(i);
+        changed = true;
+    }
+    if running {
+        hint(ui, "Un programme qui n'était pas coché au lancement est ajouté dans les 2 s quand tu le coches. Si micro et programmes étaient tous deux décochés au lancement, relance la diffusion.");
+    }
+    hint(ui, "🎧 Avec des haut-parleurs, ton micro capte aussi la musique de la pièce : prends un casque pour un son « sans musique » vraiment propre.");
+    changed
 }
 
 #[cfg(test)]
@@ -859,6 +958,7 @@ mod plateformes_tests {
             server_url: p.default_server().into(),
             stream_key: key.into(),
             remembered: Vec::new(),
+            no_music: false,
         }
     }
 

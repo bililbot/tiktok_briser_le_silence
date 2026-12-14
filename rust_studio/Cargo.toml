@@ -1,6 +1,6 @@
 [package]
 name = "briser_le_silence_rust"
-version = "2.19.1"
+version = "2.20.0"
 edition = "2021"
 
 [[bin]]
@@ -23,6 +23,7 @@ rfd = "0.15"
 tiny_http = "0.12"
 ureq = "2.12"
 roxmltree = "0.19"
+windows-core = "0.58"
 
 [build-dependencies]
 winresource = "0.1"
@@ -46,4 +47,7 @@ features = [
     "Win32_UI_Accessibility",
     "Win32_System_Variant",
     "Win32_System_Ole",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Com_StructuredStorage",
+    "implement",
 ]

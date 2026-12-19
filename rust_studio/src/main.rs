@@ -44,7 +44,7 @@ pub struct JingleItem {
     pub label: String,
     pub file_path: String,
     pub media_type: String, // "audio" | "video" | "synth"
-    pub volume: u32,        // 0..=100
+    pub volume: u32,        // 0..=200
 }
 
 fn default_jingles() -> Vec<JingleItem> {
@@ -7678,7 +7678,7 @@ impl TelecommandeApp {
                                         }
 
                                         ui.label(RichText::new("Vol:").size(11.0).color(Color32::from_rgb(203, 213, 225)));
-                                        if ui.add(egui::Slider::new(&mut jingle.volume, 0..=100).suffix("%").show_value(true)).changed() {
+                                        if ui.add(egui::Slider::new(&mut jingle.volume, 0..=200).suffix("%").show_value(true)).changed() {
                                             vol_changed = true;
                                         }
 

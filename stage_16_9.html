@@ -1380,9 +1380,53 @@
             return audioCtx;
         }
 
+        // Sortie commune des jingles : renfort, puis compresseur et limite douce (fort sans saturer)
+        const SYNTH_BOOST = 2.5;
+        function jingleBus(ctx) {
+            if (!ctx._jingleBus) {
+                const comp = ctx.createDynamicsCompressor();
+                comp.threshold.value = -18;
+                comp.knee.value = 6;
+                comp.ratio.value = 6;
+                comp.attack.value = 0.003;
+                comp.release.value = 0.15;
+                const clip = ctx.createWaveShaper();
+                const curve = new Float32Array(2049);
+                for (let i = 0; i < curve.length; i++) {
+                    const x = i / 1024 - 1, a = Math.abs(x);
+                    // Droite jusqu'à 0,7 puis arrondie : jamais au-dessus de 0,95
+                    curve[i] = a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25));
+                }
+                clip.curve = curve;
+                comp.connect(clip);
+                clip.connect(ctx.destination);
+                ctx._jingleBus = comp;
+            }
+            return ctx._jingleBus;
+        }
+        // Volume d'un jingle MP3 / vidéo, jusqu'à 200 % ; sans WebAudio actif, volume normal (100 % au plus)
+        async function setMediaVolume(el, volRatio) {
+            el.volume = Math.min(1, volRatio);
+            try {
+                const ctx = getAudioContext();
+                if (ctx.state !== "running") {
+                    await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]);
+                }
+                if (!el._jingleGain) {
+                    if (ctx.state !== "running") return;
+                    const g = ctx.createGain();
+                    ctx.createMediaElementSource(el).connect(g);
+                    g.connect(jingleBus(ctx));
+                    el._jingleGain = g;
+                }
+                el.volume = 1;
+                el._jingleGain.gain.value = volRatio;
+            } catch (e) { console.log("Volume jingle", e); }
+        }
+
         let jingleAudioEl = null;
         function playMediaJingle(type, vol, key) {
-            const volRatio = Math.max(0, Math.min(1, (vol !== undefined ? vol : 80) / 100));
+            const volRatio = Math.max(0, Math.min(2, (vol !== undefined ? vol : 80) / 100));
             if (type === "video") {
                 const v = document.getElementById("jingleVideoOverlay");
                 // La vidéo ne doit jamais rester figée à l'écran : masquée à la fin, en cas d'erreur,
@@ -1400,7 +1444,7 @@
                 };
                 v.src = "/jingle_stream?v=" + Date.now();
                 v.muted = false;
-                v.volume = volRatio;
+                setMediaVolume(v, volRatio);
                 v.style.display = "block";
                 v.play().catch(() => {
                     // Lecture avec son refusée par le navigateur : on la tente sans son, sinon on masque
@@ -1412,7 +1456,7 @@
                     jingleAudioEl = new Audio();
                 }
                 jingleAudioEl.src = "/jingle_stream?v=" + Date.now();
-                jingleAudioEl.volume = volRatio;
+                setMediaVolume(jingleAudioEl, volRatio);
                 jingleAudioEl.play().catch(e => console.log("Audio play error", e));
             } else {
                 playLiveJingleSound(key || type, volRatio);
@@ -1421,13 +1465,13 @@
 
         function playLiveJingleSound(type, volRatio) {
             try {
-                const vFactor = (volRatio !== undefined ? volRatio : 0.8) / 0.8;
+                const vFactor = SYNTH_BOOST * (volRatio !== undefined ? volRatio : 0.8) / 0.8;
                 const ctx = getAudioContext();
                 const now = ctx.currentTime;
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(jingleBus(ctx));
 
                 if (type === "gong") {
                     // Gong de fin du chrono de débat : fondamentale grave + quinte, décroissance longue
@@ -1444,7 +1488,7 @@
                     gain2.gain.setValueAtTime(0.2 * vFactor, now);
                     gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
                     osc2.connect(gain2);
-                    gain2.connect(ctx.destination);
+                    gain2.connect(jingleBus(ctx));
                     osc2.start(now);
                     osc2.stop(now + 1.9);
                     return;

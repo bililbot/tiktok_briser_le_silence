@@ -78,7 +78,7 @@ graph TD
 | `GET /urgences` | Fenêtre numéros d'urgence (`urgences_window.html`) |
 | `GET /assets/...` | Images (PNG, WEBP, GIF, sinon `image/jpeg`) |
 | `GET /video_stream` | Vidéo locale active, par blocs `206 Partial Content` |
-| `GET /jingle_stream` | Fichier audio du jingle en cours. Joué par les pages de scène, qu'Edge ouvre avec `--autoplay-policy=no-user-gesture-required` (2.20.1 ; sans cette option, son bloqué jusqu'au premier clic). Tout déclenchement passe par `fire_jingle` ; un id absent de la bibliothèque (`sirene`, `airhorn`) est joué en synthé |
+| `GET /jingle_stream` | Fichier audio du jingle en cours. Joué par les pages de scène, qu'Edge ouvre avec `--autoplay-policy=no-user-gesture-required` (2.20.1 ; sans cette option, son bloqué jusqu'au premier clic). Tout déclenchement passe par `fire_jingle` ; un id absent de la bibliothèque (`sirene`, `airhorn`) est joué en synthé. Volume (2.20.2) : `jingleBus` (compresseur puis limite douce à 0,95), `SYNTH_BOOST` pour les sons synthétiques, `setMediaVolume` pour MP3 / vidéo, 0-200 % |
 | `GET /audio` | Barres de son et morceau en cours (2.6.0) : `{peak, bands: [28 valeurs 0–1], active, track, boost}` (`boost` = `spectrum_boost_pct`, 2.6.1 : la scène affiche `bande^(100/boost)`) ; `track` change dès que le titre, l'artiste ou la lecture change, et la scène relit alors `/state` aussitôt |
 | `GET /subs_data` | Sous-titres de la vidéo en cours `{id, cues: [[début_s, fin_s, texte], …]}` (hors de `/state`, lu 4 fois par seconde) |
 | `GET /subs.js` | Script commun des sous-titres (`stage_subtitles.js`) chargé par les deux scènes |

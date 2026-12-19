@@ -11,6 +11,11 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.20.2] — 2026-12-19
+
+### Corrections
+- **🔊 Jingles trop faibles** : les sons intégrés, les MP3 et les jingles vidéo sont joués plus fort au même réglage, avec un limiteur contre la saturation. Le curseur de chaque jingle monte maintenant jusqu'à **200 %**.
+
 ## [2.20.1] — 2026-12-19
 
 ### Corrections

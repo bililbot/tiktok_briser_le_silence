@@ -164,6 +164,7 @@
 
         if (typeof window.updateVideoLayout === "function") window.updateVideoLayout(st);
         if (typeof window.updateSpotifyLyrics === "function") window.updateSpotifyLyrics(st);
+        if (typeof window.updateWebcam === "function") window.updateWebcam(st);
 
         videoTitle = (st.video_title || "").replace(/^🔴\s*(YOUTUBE\s*:\s*)?/i, "").trim();
         const listening = document.getElementById("subsListening");
@@ -520,4 +521,122 @@
         key = newKey;
         return true;
     };
+})();
+
+// ===== Encart « 📷 Webcam » (2.21.0) =====
+// La page ouvre la caméra (jamais le micro) quand la régie allume la webcam, et l'éteint avec elle. Elle renvoie
+// à la régie la liste des caméras et l'état (/webcam_status). La place demandée par la régie (`place_id`) est
+// appliquée une fois, puis enregistrée avec le reste de la mise en page.
+(function () {
+    const css = document.createElement("style");
+    css.textContent = `
+        #webcamWidget { z-index: 5; left: 5%; top: 8%; width: 40%; }
+        .webcam-card { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #0b0b12; box-sizing: border-box;
+            border: var(--wc-border, 3px) solid var(--wc-color, #c084fc); border-radius: 14px; }
+        .webcam-card video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+        .webcam-card.mirror video { transform: scaleX(-1); }
+        .webcam-card.vertical { aspect-ratio: 9 / 16; }
+        .webcam-card.carre, .webcam-card.rond { aspect-ratio: 1; }
+        .webcam-card.rond { border-radius: 50%; }
+        .webcam-card.full { border: none; border-radius: 0; }
+        #webcamWidget[style*="height"] .webcam-card { height: 100%; aspect-ratio: auto; }
+    `;
+    (document.head || document.documentElement).appendChild(css);
+
+    let want = false, device = "", stream = null, opening = false, retryAt = 0, lastPlace = null, lastStatus = "";
+
+    function post(msg) {
+        fetch("http://127.0.0.1:8765/webcam_status", { method: "POST", body: JSON.stringify(msg) }).catch(() => {});
+    }
+    function status(s) { if (s !== lastStatus) { lastStatus = s; post({ status: s }); } }
+
+    function close() {
+        if (stream) { stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }
+        const v = document.getElementById("webcamVideo");
+        if (v) v.srcObject = null;
+    }
+
+    async function cameras() {
+        return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && d.label);
+    }
+
+    async function open() {
+        if (opening || stream || performance.now() < retryAt) return;
+        opening = true;
+        const wanted = device;
+        try {
+            try {
+                const p = await navigator.permissions.query({ name: "camera" });
+                if (p.state === "prompt") status("demande");
+            } catch (e) {}
+            const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+            const found = (await cameras()).find(d => d.label === wanted);
+            if (found) video.deviceId = { exact: found.deviceId };
+            const s = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+            // Éteinte ou changée pendant l'ouverture
+            if (!want || wanted !== device) { s.getTracks().forEach(t => t.stop()); return; }
+            stream = s;
+            s.getVideoTracks()[0].onended = () => { close(); retryAt = performance.now() + 2000; };
+            const v = document.getElementById("webcamVideo");
+            v.srcObject = s;
+            v.play().catch(() => {});
+            const list = await cameras();
+            post({ devices: list.map(d => d.label) });
+            status("ok");
+            // Premier choix d'une caméra précise : les noms ne sont connus qu'après l'autorisation
+            if (wanted && !found && list.some(d => d.label === wanted)) close();
+        } catch (e) {
+            retryAt = performance.now() + 5000;
+            status((e && e.name) || "erreur");
+        } finally {
+            opening = false;
+        }
+    }
+
+    function applyPlace(w, c) {
+        const full = !!c.full;
+        w.style.left = (full ? 0 : c.left).toFixed(2) + "%";
+        w.style.top = (full ? 0 : c.top).toFixed(2) + "%";
+        w.style.width = (full ? 100 : c.width).toFixed(2) + "%";
+        w.style.height = full ? "100%" : "";
+        // Enregistrer même si la webcam est éteinte (un encart caché n'a pas de taille)
+        const d = w.style.display;
+        w.style.display = "block";
+        if (typeof saveLayout === "function") saveLayout();
+        w.style.display = d;
+    }
+
+    window.updateWebcam = function (st) {
+        const w = document.getElementById("webcamWidget"), card = document.getElementById("webcamCard");
+        const c = st.webcam;
+        if (!w || !card || !c) return;
+        if (lastPlace === null) {
+            lastPlace = c.place_id || 0;
+            const fmt = typeof STAGE_FORMAT !== "undefined" ? STAGE_FORMAT : "";
+            const known = ((st.stage_layouts || {})[fmt] || {}).webcamWidget;
+            if (!known) {
+                w.style.left = c.left + "%"; w.style.top = c.top + "%"; w.style.width = c.width + "%";
+            }
+        } else if ((c.place_id || 0) !== lastPlace) {
+            lastPlace = c.place_id || 0;
+            applyPlace(w, c);
+        }
+        card.className = "webcam-card " + (["vertical", "carre", "rond"].includes(c.shape) ? c.shape : "rect")
+            + (c.mirror ? " mirror" : "") + (c.full ? " full" : "");
+        card.style.setProperty("--wc-border", (c.border || 0) + "px");
+        card.style.setProperty("--wc-color", /^#[0-9a-f]{6}$/i.test(c.border_color || "") ? c.border_color : "#c084fc");
+
+        const wasOn = want;
+        want = !!c.on;
+        if ((c.device || "") !== device) { device = c.device || ""; close(); retryAt = 0; }
+        if (want) {
+            if (!wasOn) retryAt = 0;
+            open();
+        } else if (wasOn) {
+            close();
+            status("off");
+        }
+        w.style.display = want && stream ? "block" : "none";
+    };
+    window.addEventListener("pagehide", close);
 })();

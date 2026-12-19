@@ -286,6 +286,9 @@ pub fn mix_settings(cfg: &StreamConfig) -> MixSettings {
         mic_on: cfg.audio_mic,
         mic_volume: cfg.mic_volume,
         sources: cfg.sound_sources.clone(),
+        duck_on: cfg.duck_on,
+        duck_level: cfg.duck_level,
+        duck_threshold: cfg.duck_threshold,
     }
 }
 
@@ -740,6 +743,11 @@ mod tests {
         thread::sleep(Duration::from_millis(1500));
         let mut cfg = StreamConfig::default();
         cfg.capture_source = std::env::var("STREAM_TEST_SOURCE").unwrap_or_else(|_| "tiktok_studio".into());
+        // STREAM_TEST_LAYOUT=vertical : comme pour TikTok (micro coupé pendant l'essai)
+        if let Ok(l) = std::env::var("STREAM_TEST_LAYOUT") {
+            cfg.layout = l;
+            cfg.audio_mic = false;
+        }
         cfg.destinations.push(StreamDestination {
             enabled: true,
             platform: Platform::YouTube,

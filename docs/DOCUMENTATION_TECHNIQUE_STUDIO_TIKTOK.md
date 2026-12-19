@@ -139,6 +139,13 @@ La route `/assets/` refuse les chemins contenant `..`, `\` ou `:`, et sert PNG, 
 >   - une « fin » reçue moins de 4 s après un changement de vidéo est ignorée, car elle vient encore de l'ancien lecteur.
 > - Test réseau : `cargo test --release --bin Telecommande_Live_Rust yt_playlists -- --ignored --nocapture`.
 >
+> **Outils d'automatisation (2.21.0)** : `live_tools.rs`.
+> - Annonces automatiques : `auto_ann` (`gap_secs`, `show_secs`, `on`) et `SavedAnnonce.auto`. `auto_annonce_tick` (fil du chrono, toutes les 200 ms) affiche, retire et remet le contenu du cadre d'avant ; reprise à la main détectée par comparaison du contenu. `AutoRun` n'est jamais enregistré.
+> - Conducteur : `conducteurs` (retiré de `/state`, comme les demandes d'aide). `jouer_etape`, `etape_suivante` (F7), `conducteur_tick` (vidéo après l'avertissement, numéros après la vidéo).
+> - Webcam : `webcam` dans l'état, `webcamWidget` et `updateWebcam` dans les scènes (`getUserMedia`, vidéo seule). `place_id` fait appliquer la place demandée puis l'enregistre dans `stage_layouts`. Retour par `POST /webcam_status`. `on` remis à faux au démarrage (`on_startup`).
+> - `Ducker` (`audio_mix.rs`) : volume des sources 🎵 baissé selon la crête du micro (descente 80 ms, maintien 0,8 s, remontée 0,7 s).
+> - `Platform::TikTok` : serveur et clé saisis par l'utilisateur, capture `scene_9_16` en `vertical`.
+
 > **Sources du son (2.20.0)** : `audio_mix.rs` remplace la capture du son du PC entier (WASAPI loopback) par une capture par programme (Windows 10 2004+, `ActivateAudioInterfaceAsync` + `VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`, mode `INCLUDE_TARGET_PROCESS_TREE`, format imposé 48 kHz stéréo float avec `AUTOCONVERTPCM`). Micro capté au même format.
 > - Groupes : `Procs` (instantané Toolhelp) remonte les parents jusqu'au bureau de Windows (`SHELLS` : explorer, svchost…), pour rattacher les processus annexes (`mediasdk_server.exe` → TikTok LIVE Studio). Tout ce qui descend de la régie forme le groupe `regie` (scènes Edge, jingles). `active_apps()` : sessions de son de la sortie par défaut (`IAudioSessionManager2`) et leur niveau (`IAudioMeterInformation`), relues 3 fois par seconde.
 > - `StreamConfig.sound_sources` (`SoundSource` : case, volume 0-200 %, 🎵 musique, réglages d'office via `new_for`), `mic_volume` ; `StreamDestination.no_music`.
@@ -303,6 +310,8 @@ Ils marchent même quand la régie est réduite ou n'a pas le focus.
 | **F3** | Affiche / masque les numéros d'urgence |
 | **F4** | Affiche / masque l'encart d'annonce libre (`custom_box_visible`) |
 | **F6** | Affiche / masque l'encart « 🎤 Paroles Spotify » (`spotify_lyrics_visible`) |
+| **F7** | Étape suivante du conducteur (`etape_suivante`) |
+| **Ctrl + Maj + 1…9** | Jingles 1 à 9 de la bibliothèque |
 | **Maj+F1 … Maj+F5** | Affiche / retire l'annonce 1 à 5 de `saved_annonces` (actions `annonce1` … `annonce5`, `toggle_saved_annonce`) |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche de `branches.json` (ordre réglable dans Réglages → Branches du live) |

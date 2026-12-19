@@ -10,7 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::process::Command;
 
 use crate::stream_engine::{capture_preview, detect_ffmpeg, effective_bitrates, live_destinations, mix_settings, EngineStatus, StreamEngine, PREVIEW_FILE};
-use crate::audio_mix::{active_apps, SoundSource, REGIE_KEY};
+use crate::audio_mix::{active_apps, SoundSource, DUCKING, MIC_LEVEL, REGIE_KEY};
 use crate::ext_chat::{ChatPlatform, ExtChatConfig, ExtChats};
 use crate::{app_path, CREATE_NO_WINDOW};
 
@@ -28,11 +28,14 @@ pub enum Platform {
     Facebook,
     YouTube,
     Twitch,
+    /// 2.21.0 : seulement pour les comptes à qui TikTok donne une clé de stream
+    TikTok,
     Autre,
 }
 
 impl Platform {
-    const ALL: [Platform; 5] = [Platform::Kick, Platform::Facebook, Platform::YouTube, Platform::Twitch, Platform::Autre];
+    const ALL: [Platform; 6] =
+        [Platform::Kick, Platform::Facebook, Platform::YouTube, Platform::Twitch, Platform::TikTok, Platform::Autre];
 
     fn label(self) -> &'static str {
         match self {
@@ -40,6 +43,7 @@ impl Platform {
             Platform::Facebook => "🟦 Facebook",
             Platform::YouTube => "🟥 YouTube",
             Platform::Twitch => "🟪 Twitch",
+            Platform::TikTok => "⬛ TikTok",
             Platform::Autre => "⬜ Autre",
         }
     }
@@ -50,6 +54,7 @@ impl Platform {
             Platform::Facebook => "Facebook",
             Platform::YouTube => "YouTube",
             Platform::Twitch => "Twitch",
+            Platform::TikTok => "TikTok",
             Platform::Autre => "Autre",
         }
     }
@@ -60,7 +65,7 @@ impl Platform {
             Platform::Facebook => "rtmps://live-api-s.facebook.com:443/rtmp/",
             Platform::YouTube => "rtmp://a.rtmp.youtube.com/live2",
             Platform::Twitch => "rtmp://live.twitch.tv/app",
-            Platform::Kick | Platform::Autre => "",
+            Platform::Kick | Platform::TikTok | Platform::Autre => "",
         }
     }
 
@@ -70,7 +75,7 @@ impl Platform {
             Platform::Kick => 8000,
             Platform::Facebook => 9000,
             Platform::Twitch => 6000,
-            Platform::YouTube | Platform::Autre => 51000,
+            Platform::YouTube | Platform::TikTok | Platform::Autre => 51000,
         }
     }
 
@@ -90,6 +95,7 @@ impl Platform {
             Platform::Facebook => "Facebook conseille : RTMPS, H.264, son AAC 48 kHz stéréo (128 kbit/s idéal, 256 au plus), une image clé toutes les 2 s, réglages inchangés pendant le direct. Un direct ne peut pas dépasser 8 heures.",
             Platform::YouTube => "YouTube conseille : H.264, une image clé toutes les 2 s ; en 1080p 30 i/s, 6 000 kbit/s ou plus.",
             Platform::Twitch => "Twitch conseille : 6 000 kbit/s au plus, une image clé toutes les 2 s.",
+            Platform::TikTok => "TikTok attend une image verticale 9:16. Sans TikTok LIVE Studio, il n'y a ni invités ni effets TikTok : seulement l'image et le son envoyés par la régie. Les likes, cadeaux et le chat marchent comme d'habitude.",
             Platform::Autre => "Vérifie les réglages conseillés par la plateforme (débit, image clé).",
         }
     }
@@ -100,6 +106,7 @@ impl Platform {
             Platform::Facebook => "facebook.com/live/producer → « Passer en direct » → « Logiciel de streaming » : copie la clé de stream (choisis une clé permanente pour ne pas la recoller à chaque direct). Le serveur est déjà rempli.",
             Platform::YouTube => "studio.youtube.com → Passer au direct → Diffusion : copie la clé de flux.",
             Platform::Twitch => "dashboard.twitch.tv → Paramètres → Stream : copie la clé de stream principale.",
+            Platform::TikTok => "dans l'application TikTok : ➕ → LIVE → cherche « PC et console » (ou « PC/Mac ») : TikTok y affiche « URL du serveur » et « Clé de stream ». TikTok ne propose cette option qu'à certains comptes. La clé peut changer à chaque live : recolle-la juste avant.",
             Platform::Autre => "Copie l'adresse du serveur RTMP(S) et la clé fournies par la plateforme.",
         }
     }
@@ -207,6 +214,10 @@ pub struct StreamConfig {
     pub sound_sources: Vec<SoundSource>,
     /// Volume du micro, en %
     pub mic_volume: u32,
+    /// 2.21.0 : baisser la musique (sources 🎵) quand tu parles
+    pub duck_on: bool,
+    pub duck_level: u32,
+    pub duck_threshold: u32,
 }
 
 impl Default for StreamConfig {
@@ -233,6 +244,9 @@ impl Default for StreamConfig {
             ext_chat: ExtChatConfig::default(),
             sound_sources: Vec::new(),
             mic_volume: 100,
+            duck_on: false,
+            duck_level: 25,
+            duck_threshold: 6,
         }
     }
 }
@@ -600,6 +614,8 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
         ui.add_space(4.0);
 
         let mut remove: Option<usize> = None;
+        let mut tiktok_setup = false;
+        let tiktok_ok = cfg.layout == "vertical" && cfg.capture_source == "scene_9_16";
         for (i, d) in cfg.destinations.iter_mut().enumerate() {
             egui::Frame::group(ui.style()).fill(Color32::from_rgb(32, 34, 44)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -665,8 +681,28 @@ pub fn render_tab_stream(ui: &mut egui::Ui, cfg: &mut StreamConfig, tab: &mut St
                     hint(ui, &format!("Où trouver ces infos : {}", d.platform.where_to_find()));
                 }
                 hint(ui, &format!("💡 {}", d.platform.advice()));
+                if d.platform == Platform::TikTok {
+                    if tiktok_ok {
+                        ui.label(RichText::new("✅ Image réglée pour TikTok : scène 9:16, en vertical").size(11.0).color(Color32::from_rgb(34, 197, 94)));
+                    } else if ui
+                        .button(RichText::new("📱 Régler l'image pour TikTok").strong())
+                        .on_hover_text("Capture la scène 9:16 de la régie, en vertical, et l'ouvre. Cette image part vers toutes les plateformes cochées.")
+                        .clicked()
+                    {
+                        tiktok_setup = true;
+                    }
+                    hint(ui, "📷 Pour qu'on te voie : 🖼️ Contenus → Webcam sur la scène → Allumer.");
+                }
             });
             ui.add_space(4.0);
+        }
+        if tiktok_setup {
+            cfg.capture_source = "scene_9_16".into();
+            cfg.layout = "vertical".into();
+            changed = true;
+            if crate::stream_engine::find_visible_window("STUDIO_LIVE_TIKTOK 9:16").is_none() {
+                crate::TelecommandeApp::open_stage_9_16_window();
+            }
         }
         if let Some(i) = remove {
             cfg.destinations.remove(i);
@@ -938,6 +974,36 @@ fn render_sound_sources(ui: &mut egui::Ui, cfg: &mut StreamConfig, running: bool
     if let Some(i) = remove {
         cfg.sound_sources.remove(i);
         changed = true;
+    }
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        changed |= ui
+            .checkbox(&mut cfg.duck_on, RichText::new("🎙️ Baisser la musique quand je parle").strong())
+            .on_hover_text("Dans le Stream, les programmes marqués 🎵 descendent dès que tu parles, puis remontent tout seuls")
+            .changed();
+        if cfg.duck_on {
+            ui.label("jusqu'à");
+            changed |= ui.add(egui::Slider::new(&mut cfg.duck_level, 0..=80).suffix(" %")).changed();
+        }
+    });
+    if cfg.duck_on {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("      Se déclenche à partir du niveau :");
+            changed |= ui.add(egui::Slider::new(&mut cfg.duck_threshold, 1..=40).suffix(" %")).changed();
+            if running {
+                use std::sync::atomic::Ordering::Relaxed;
+                let lvl = MIC_LEVEL.load(Relaxed) / 10;
+                let on = DUCKING.load(Relaxed);
+                ui.label(
+                    RichText::new(format!("🎤 {lvl} %  {}", if on { "🔉 musique baissée" } else { "🎵 musique normale" }))
+                        .color(if on { Color32::from_rgb(251, 191, 36) } else { Color32::from_rgb(74, 222, 128) }),
+                );
+            }
+        });
+        if !cfg.audio_mic {
+            hint(ui, "⚠️ Le micro est décoché : la musique ne peut pas baisser.");
+        }
+        hint(ui, "Monte le niveau si la musique baisse sans que tu parles, baisse-le si elle ne réagit pas. Avec un casque, c'est beaucoup plus fiable : sinon le micro entend la musique.");
     }
     if running {
         hint(ui, "Un programme qui n'était pas coché au lancement est ajouté dans les 2 s quand tu le coches. Si micro et programmes étaient tous deux décochés au lancement, relance la diffusion.");

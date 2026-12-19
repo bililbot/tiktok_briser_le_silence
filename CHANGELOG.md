@@ -11,6 +11,16 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.21.0] — 2026-12-19
+
+### Nouveautés
+- **🔁 Annonces automatiques** (🔴 Direct) : les annonces cochées passent l'une après l'autre. Le **temps entre deux annonces** et le temps d'affichage se règlent en minutes et secondes. En pause pendant une vidéo seule, le bouclier, ou quand tu affiches ou écris une annonce.
+- **🎬 Conducteur du live** (🔴 Direct) : étapes préparées (branche, annonce, vidéo, chrono, jingle, numéros d'urgence), lancées d'un bouton ou avec **F7**. Une vidéo sensible peut être précédée de l'avertissement et suivie des numéros d'urgence.
+- **📷 Webcam sur la scène** (🖼️ Contenus) : position, taille, forme (16:9, 9:16, carré, rond), miroir et bord. Éteinte au démarrage de la régie.
+- **⬛ TikTok sans TikTok LIVE Studio** (📡 Stream) : carte TikTok et réglage de l'image verticale en un clic, pour les comptes à qui TikTok donne une clé de stream.
+- **🎙️ Baisser la musique quand je parle** (📡 Stream → Sources du son) : dans le Stream, les programmes marqués 🎵 descendent pendant que tu parles.
+- **🔊 Volume général des jingles**, et **Ctrl + Maj + 1 à 9** pour lancer les 9 premiers.
+
 ## [2.20.2] — 2026-12-19
 
 ### Corrections

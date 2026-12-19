@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -99,6 +99,42 @@ pub struct MixSettings {
     pub mic_on: bool,
     pub mic_volume: u32,
     pub sources: Vec<SoundSource>,
+    /// 2.21.0 : baisser les sources 🎵 quand le micro capte la voix
+    pub duck_on: bool,
+    /// Volume restant de la musique pendant la parole, en %
+    pub duck_level: u32,
+    /// Niveau du micro (crête, en %) à partir duquel on considère que tu parles
+    pub duck_threshold: u32,
+}
+
+/// Niveau du micro vu par le mélangeur (crête × 1000) et musique baissée ou non, pour la régie
+pub static MIC_LEVEL: AtomicU32 = AtomicU32::new(0);
+pub static DUCKING: AtomicBool = AtomicBool::new(false);
+
+/// Baisse la musique en douceur dès que la voix arrive, et la remonte quand elle s'arrête
+struct Ducker {
+    gain: f32,
+    hold: f32,
+}
+
+impl Ducker {
+    const HOLD: f32 = 0.8;
+    const DOWN: f32 = 0.08;
+    const UP: f32 = 0.7;
+
+    /// `peak` : crête du micro pendant les `dt` dernières secondes. Renvoie le volume de la musique à la fin
+    fn step(&mut self, s: &MixSettings, peak: f32, dt: f32) -> f32 {
+        let on = s.duck_on && s.mic_on;
+        if on && peak >= s.duck_threshold.max(1) as f32 / 100.0 {
+            self.hold = Self::HOLD;
+        } else {
+            self.hold = (self.hold - dt).max(0.0);
+        }
+        let low = (s.duck_level as f32 / 100.0).min(1.0);
+        let (target, time) = if on && self.hold > 0.0 { (low, Self::DOWN) } else { (1.0, Self::UP) };
+        self.gain += (target - self.gain) * (1.0 - (-dt / time).exp());
+        self.gain
+    }
 }
 
 // ───────────────────────────── Processus ─────────────────────────────
@@ -454,6 +490,7 @@ pub fn spawn_mixer(settings: Arc<Mutex<MixSettings>>, outputs: Vec<MixOutput>, s
         let mut written: u64 = 0;
         let mut cur = settings.lock().map(|s| s.clone()).unwrap_or_default();
         let mut bytes: Vec<u8> = Vec::new();
+        let mut ducker = Ducker { gain: 1.0, hold: 0.0 };
 
         while !stop.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_millis(10));
@@ -529,9 +566,17 @@ pub fn spawn_mixer(settings: Arc<Mutex<MixSettings>>, outputs: Vec<MixOutput>, s
                     .map(|s| (if s.send { s.volume as f32 / 100.0 } else { 0.0 }, s.music))
                     .unwrap_or((0.0, false))
             };
+            // Musique baissée pendant la parole : la voix est repérée sur tout ce que le micro a en file
+            // (~80 ms d'avance), donc la musique descend déjà quand le premier mot sort
+            let mic_peak = mic.as_ref().map(|(_, q)| q.iter().fold(0.0f32, |a, v| a.max(v.abs()))).unwrap_or(0.0);
+            let g0 = ducker.gain;
+            let g1 = ducker.step(&cur, mic_peak, n as f32 / RATE as f32);
+            MIC_LEVEL.store((mic_peak * 1000.0) as u32, Ordering::Relaxed);
+            DUCKING.store(ducker.hold > 0.0, Ordering::Relaxed);
             let mut add = |q: &mut VecDeque<f32>, vol: f32, music: bool| {
                 let take = q.len().min(n * 2);
                 for (i, v) in q.drain(..take).enumerate() {
+                    let vol = if music { vol * (g0 + (g1 - g0) * (i / 2) as f32 / n as f32) } else { vol };
                     for (m, (_, no_music)) in mixes.iter_mut().zip(streams.iter()) {
                         if !(music && *no_music) {
                             m[i] += v * vol;
@@ -572,6 +617,25 @@ mod tests {
         assert!(SoundSource::new_for("spotify.exe").music);
         assert!(!SoundSource::new_for("tiktok live studio.exe").music);
         assert!(SoundSource::new_for("discord.exe").send);
+    }
+
+    #[test]
+    fn musique_baissee_pendant_la_voix() {
+        let s = MixSettings { mic_on: true, duck_on: true, duck_level: 20, duck_threshold: 5, ..Default::default() };
+        let mut d = Ducker { gain: 1.0, hold: 0.0 };
+        let run = |d: &mut Ducker, s: &MixSettings, peak: f32, secs: f32| {
+            for _ in 0..(secs * 100.0) as usize {
+                d.step(s, peak, 0.01);
+            }
+            d.gain
+        };
+        assert!(run(&mut d, &s, 0.01, 1.0) > 0.99); // souffle : rien ne bouge
+        assert!(run(&mut d, &s, 0.3, 0.4) < 0.22); // voix : baisse rapide
+        assert!(run(&mut d, &s, 0.0, 0.5) < 0.22); // petite pause entre deux mots : reste basse
+        assert!(run(&mut d, &s, 0.0, 5.0) > 0.98); // silence : remonte
+        // Option décochée, ou micro coupé : volume normal
+        assert!(run(&mut d, &MixSettings { duck_on: false, ..s.clone() }, 0.5, 1.0) > 0.97);
+        assert!(run(&mut d, &MixSettings { mic_on: false, ..s }, 0.5, 1.0) > 0.97);
     }
 
     /// Capte un vrai programme : `SON_PROGRAMME=spotify.exe cargo test … son_programme_reel -- --ignored --nocapture`

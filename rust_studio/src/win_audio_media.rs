@@ -18,7 +18,7 @@ use windows::{
         System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
         UI::Input::KeyboardAndMouse::{
             keybd_event, GetAsyncKeyState, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_F1, VK_F10, VK_F11, VK_F12, VK_F2,
-            VK_F3, VK_F4, VK_F5, VK_F6, VK_F8, VK_F9, VK_SHIFT,
+            VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_CONTROL, VK_SHIFT,
             VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
         },
     },
@@ -325,12 +325,13 @@ pub fn trigger_media_prev() {
 }
 
 /// Raccourcis globaux de la régie : touche → action
-pub const GLOBAL_HOTKEYS: [(VIRTUAL_KEY, &str); 10] = [
+pub const GLOBAL_HOTKEYS: [(VIRTUAL_KEY, &str); 11] = [
     (VK_F1, "alerte"),
     (VK_F2, "pin_question"),
     (VK_F3, "emergency"),
     (VK_F4, "annonce"),
     (VK_F6, "paroles"),
+    (VK_F7, "etape_suivante"),
     (VK_F8, "shield"),
     // F9–F11 : 1re, 2e et 3e branche de branches.json (dans l'ordre choisi en Préférences)
     (VK_F9, "branch1"),
@@ -348,12 +349,20 @@ pub const SHIFT_HOTKEYS: [(VIRTUAL_KEY, &str); 5] = [
     (VK_F5, "annonce5"),
 ];
 
+/// Ctrl + Maj + 1…9 : les 9 premiers jingles
+const JINGLE_HOTKEYS: [&str; 9] =
+    ["jingle1", "jingle2", "jingle3", "jingle4", "jingle5", "jingle6", "jingle7", "jingle8", "jingle9"];
+
 /// Actions des raccourcis globaux actuellement enfoncés (fonctionne même régie réduite ou sans focus).
 /// Avec Maj enfoncée, F1–F5 choisissent une annonce et les actions F1–F4 normales ne partent pas.
 pub fn global_hotkeys_down() -> Vec<&'static str> {
     let is_down = |vk: VIRTUAL_KEY| unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 };
     let shift = is_down(VK_SHIFT);
     let mut out: Vec<&'static str> = Vec::new();
+    if shift && is_down(VK_CONTROL) {
+        // Touches 1 à 9 au-dessus des lettres (codes 0x31 à 0x39, quel que soit le clavier)
+        out.extend(JINGLE_HOTKEYS.iter().enumerate().filter(|(i, _)| is_down(VIRTUAL_KEY(0x31 + *i as u16))).map(|(_, a)| *a));
+    }
     if shift {
         out.extend(SHIFT_HOTKEYS.iter().filter(|(vk, _)| is_down(*vk)).map(|(_, a)| *a));
     }

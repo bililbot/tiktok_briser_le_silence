@@ -91,7 +91,7 @@ Bascule ensuite la régie sur le même format (bouton 9:16 / 16:9 en haut de la 
 
 ### La barre du haut (toujours visible)
 - **🛡️ BOUCLIER ANTI-RAID (F8)** : le bouton d'urgence en cas d'attaque dans le chat (voir §5).
-- **LIVE RÉGIE v2.20.2** : le nom et la version.
+- **LIVE RÉGIE v2.21.0** : le nom et la version.
 - **Les voyants** à côté :
   - **● Chat** (vert) ou **○ Chat** (gris) indique si le chat est connecté ; le détail s'affiche au survol, et **un clic sur ○ Chat lance la connexion** ;
   - **🆘 N** (rouge) apparaît quand des demandes d'aide sont à traiter ; un clic ouvre le Bilan.
@@ -278,6 +278,26 @@ Un **bandeau** au-dessus du cadre dit toujours ce que tu as sous les yeux :
 
 Quand le texte défile, il garde la taille de police que tu as choisie. En mode générique, la zone visible est le reste de l'encart si tu lui as donné une hauteur sur la scène, sinon 4 lignes.
 
+### Les annonces automatiques 🔁
+Onglet **🔴 Direct** → **🔁 Annonces automatiques** :
+1. Coche les annonces qui doivent tourner (elles suivent l'ordre de ta liste).
+2. Règle le **temps entre deux annonces** (de la disparition de l'une à l'arrivée de la suivante) et le temps pendant lequel **chacune reste affichée**.
+3. Clique **▶ DÉMARRER** : la première passe tout de suite. **⏭ La suivante maintenant** n'attend pas le minuteur.
+
+Elles se mettent en pause toutes seules pendant une vidéo seule à l'écran, le bouclier, ou quand tu affiches ou écris une annonce.
+
+### Le conducteur du live 🎬
+Onglet **🔴 Direct** → **🎬 Conducteur du live** → **➕ Nouveau**, puis **✏️ Préparer les étapes**. Chaque étape peut changer la branche, afficher une annonce, lancer une vidéo, un chrono, un jingle et les numéros d'urgence. Pendant le live, **⏭ ÉTAPE SUIVANTE** ou **F7** lance tout d'un coup.
+
+**Vidéo sensible** : coche **⚠️ Afficher l'avertissement** (il passe avant la vidéo, le temps choisi) et **📞 Numéros d'urgence quand la vidéo se termine**.
+
+L'aide-mémoire de chaque étape n'est visible que dans la régie.
+
+### La webcam sur la scène 📷
+Onglet **🖼️ Contenus** → **📷 Webcam sur la scène** → **▶ ALLUMER**. La première fois, la fenêtre de la scène demande l'autorisation : clique **Autoriser**. Règle la position, la taille et la forme dans la régie, ou directement à la souris sur la scène.
+
+Une caméra ne sert souvent qu'à un seul programme à la fois : ferme TikTok LIVE Studio, ou retire-lui la caméra. Par sécurité, la webcam est toujours éteinte au démarrage de la régie.
+
 ### Les paroles Spotify sur le live
 
 Le volet **🎤 PAROLES SPOTIFY** (onglet 🖼️ Contenus, tout en bas) met les **paroles de Spotify** dans un encart de tes scènes 16:9 et 9:16. La ligne chantée suit la musique, puisque c'est Spotify qui l'affiche.
@@ -341,6 +361,18 @@ La régie peut envoyer ce que montre TikTok LIVE Studio sur **une ou plusieurs p
 >
 > 📶 Chaque plateforme ajoute environ 6 Mbit/s d'envoi sur ta connexion, en plus de TikTok.
 
+### Faire un live TikTok sans TikTok LIVE Studio
+Possible **seulement si TikTok donne une clé de stream à ton compte**. Pour le savoir, dans l'application TikTok : **➕ → LIVE**, puis cherche **PC et console** (ou **PC/Mac**). Si cette option n'existe pas, ton compte n'y a pas droit et TikTok LIVE Studio reste nécessaire.
+
+1. **📡 Stream → Plateformes → ➕ TikTok** : colle l'URL du serveur et la clé. La clé peut changer à chaque live.
+2. Clique **📱 Régler l'image pour TikTok** : la régie ouvre la scène 9:16 et l'envoie en vertical.
+3. Allume la webcam (**🖼️ Contenus**) et choisis tes **Sources du son**.
+4. Coche TikTok dans **Diffusion**, puis **▶ DIFFUSER**.
+
+**Ce que tu perds sans TikTok LIVE Studio** : les invités et les effets TikTok. Le chat, les likes et les cadeaux continuent d'arriver dans la régie.
+
+La même image part partout : si tu coches aussi YouTube, il reçoit l'image verticale.
+
 ### Choisir le son envoyé (🎚️ Sources du son)
 Dans **📡 Stream → 🎚️ Sources du son**, chaque programme qui fait du son apparaît tout seul : Spotify, Chrome, TikTok LIVE Studio (la voix des invités), **Régie** (tes scènes, vidéos et jingles)… Le petit indicateur vert bouge quand il joue.
 - **Case** : le son de ce programme part dans le Stream, ou pas. Décoche par exemple Discord ou les notifications.
@@ -350,6 +382,8 @@ Dans **📡 Stream → 🎚️ Sources du son**, chaque programme qui fait du so
 - Les cases et les volumes marchent **aussi pendant la diffusion**. Le choix « Sans musique » d'une plateforme, lui, se règle avant de lancer.
 - 🎧 Avec des haut-parleurs, ton micro capte la musique de la pièce : prends un casque pour un son « sans musique » vraiment propre.
 - Le volume d'un programme dans le mélangeur de volume de Windows compte aussi : s'il y est très bas, il sera faible dans le Stream.
+
+**🎙️ Baisser la musique quand je parle** : dans le Stream, les programmes marqués 🎵 descendent dès que tu parles, puis remontent. Si la musique baisse sans que tu parles, monte le niveau de déclenchement ; si elle ne réagit pas, baisse-le. Utilise un casque.
 
 ### Voir aussi le chat de Twitch et YouTube
 Dans **📡 Stream → 💬 Chats des plateformes**, coche une plateforme et indique ta chaîne : ses messages arrivent dans le chat de la régie avec une pastille (🟪 Twitch, 🟥 YouTube). Ils passent par les mêmes outils que TikTok : demandes d'aide (avec la plateforme notée à côté du pseudo), filtre anti-insultes, questions, épinglage, jukebox. C'est de la lecture seule : pour répondre, va sur la plateforme.
@@ -387,6 +421,8 @@ Ils fonctionnent même si la régie est réduite ou si tu es dans une autre fen�
 | **F3** | Afficher / masquer les numéros d'urgence |
 | **F4** | Afficher / masquer l'encart d'annonce |
 | **F6** | Afficher / masquer les paroles Spotify |
+| **F7** | Étape suivante du conducteur |
+| **Ctrl + Maj + 1 à 9** | Les 9 premiers jingles |
 | **Maj+F1 … Maj+F5** | Afficher / retirer l'annonce 1 à 5 de ta liste |
 | **F8** | Bouclier anti-raid |
 | **F9 / F10 / F11** | 1re / 2e / 3e branche |
@@ -426,7 +462,7 @@ Sur la scène, **étire l'encart par ses bords gauche, droit ou bas**, ou par le
 ### Les jingles
 Onglet **🔴 Direct** → bloc **Sons & jingles** → **➕ Ajouter Jingle**, en MP3 ou en vidéo.
 
-Le curseur à côté de chaque jingle règle son volume, de 0 à **200 %**. Un limiteur évite la saturation.
+Le **volume général** règle tous les jingles d'un coup. Le curseur à côté de chaque jingle règle son volume, de 0 à **200 %**. Un limiteur évite la saturation.
 
 Les jingles sont joués par la **fenêtre de la scène** (16:9 ou 9:16) : si aucune scène n'est ouverte, on n'entend rien. Si les deux sont ouvertes, le son est joué deux fois.
 

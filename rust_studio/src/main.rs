@@ -3,6 +3,7 @@
 mod audio_spectrum;
 mod spotify_capture;
 mod live_canvas;
+mod live_tools;
 mod audio_mix;
 mod ext_chat;
 mod stream_config;
@@ -519,6 +520,9 @@ pub struct SavedAnnonce {
     /// Ne défile que si le texte ne tient pas dans l'encart
     #[serde(default = "default_true")]
     pub scroll_only_overflow: bool,
+    /// 2.21.0 : passe dans les annonces automatiques
+    #[serde(default = "default_true")]
+    pub auto: bool,
 }
 
 impl Default for SavedAnnonce {
@@ -530,6 +534,7 @@ impl Default for SavedAnnonce {
             scroll: String::new(),
             scroll_speed: 2,
             scroll_only_overflow: true,
+            auto: true,
         }
     }
 }
@@ -725,6 +730,17 @@ pub struct FullLiveState {
     pub jingle_file_path: String,
     pub jingle_volume: u32,
     pub custom_jingles: Vec<JingleItem>,
+    /// 2.21.0 : volume général des jingles, en % (multiplie le volume de chacun)
+    #[serde(default = "default_100")]
+    pub jingle_master: u32,
+    #[serde(default)]
+    pub auto_ann: live_tools::AutoAnnonces,
+    #[serde(default)]
+    pub conducteurs: live_tools::Conducteurs,
+    #[serde(default)]
+    pub webcam: live_tools::WebcamConfig,
+    #[serde(skip)]
+    pub webcam_info: live_tools::WebcamInfo,
     // Nouveau Module Encart Texte Libre
     pub custom_box_visible: bool,
     pub custom_box_has_title: bool,
@@ -1314,12 +1330,27 @@ fn fire_jingle(st: &mut FullLiveState, jingle_id: &str) {
             st.jingle_volume = 80;
         }
     }
+    // Volume général des jingles (2.21.0)
+    st.jingle_volume = (st.jingle_volume * st.jingle_master / 100).min(200);
 }
 
 /// Exécute l'action d'un raccourci global (F1–F4, F8–F12)
 fn apply_hotkey(st: &mut FullLiveState, action: &str) {
     match action {
         "alerte" => fire_jingle(st, "alerte"),
+        "etape_suivante" => {
+            if !live_tools::etape_suivante(st) {
+                return;
+            }
+        }
+        a if a.starts_with("jingle") => {
+            // Ctrl + Maj + 1 à 9 : jingles de la bibliothèque, dans l'ordre
+            let index = a[6..].parse::<usize>().unwrap_or(1) - 1;
+            match st.custom_jingles.get(index).map(|j| j.id.clone()) {
+                Some(id) => fire_jingle(st, &id),
+                None => return,
+            }
+        }
         "pin_question" => {
             // F2 : épingle la dernière question du chat, ou retire l'épingle si une est affichée
             if st.pinned_visible {
@@ -1417,6 +1448,7 @@ fn current_annonce(st: &FullLiveState) -> SavedAnnonce {
         scroll: st.custom_box_scroll.clone(),
         scroll_speed: st.custom_box_scroll_speed,
         scroll_only_overflow: st.custom_box_scroll_only_overflow,
+        auto: true,
     }
 }
 
@@ -1914,6 +1946,11 @@ impl Default for FullLiveState {
             jingle_file_path: String::new(),
             jingle_volume: 80,
             custom_jingles: default_jingles(),
+            jingle_master: 100,
+            auto_ann: Default::default(),
+            conducteurs: Default::default(),
+            webcam: Default::default(),
+            webcam_info: Default::default(),
             custom_box_visible: false,
             custom_box_has_title: true,
             custom_box_title: "📢 ANNONCE DU LIVE".to_string(),
@@ -2177,6 +2214,8 @@ enum ActiveTool {
     Jukebox,
     Musique,
     Paroles,
+    AnnoncesAuto,
+    Webcam,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Serialize, Deserialize)]
@@ -4791,7 +4830,8 @@ impl TelecommandeApp {
             }
             AnnonceAction::Replace(i) => {
                 if i < len {
-                    st.saved_annonces[i] = current_annonce(&st);
+                    let auto = st.saved_annonces[i].auto;
+                    st.saved_annonces[i] = SavedAnnonce { auto, ..current_annonce(&st) };
                     st.custom_box_saved_idx = Some(i);
                 }
             }
@@ -4981,6 +5021,7 @@ impl TelecommandeApp {
                             scroll: scroll.clone(),
                             scroll_speed,
                             scroll_only_overflow: scroll_only,
+                            auto: true,
                         };
                         let same_as = saved.iter().position(|a| a.same_all(&cur));
                         let green = Color32::from_rgb(74, 222, 128);
@@ -5319,6 +5360,7 @@ impl TelecommandeApp {
 
                         if changed {
                             if let Ok(mut st) = self.state.lock() {
+                                st.auto_ann.run.edit_ts = now_secs();
                                 st.custom_box_visible = box_vis;
                                 st.custom_box_has_title = has_title;
                                 st.custom_box_title = title;
@@ -6475,6 +6517,7 @@ impl TelecommandeApp {
                 ui.horizontal_wrapped(|ui| {
                     for (id, label) in [
                         ("customBoxWidget", "📢 Annonce"),
+                        ("webcamWidget", "📷 Webcam"),
                         ("pinnedCommentWidget", "📌 Question épinglée"),
                         ("articleWidget", "📰 Presse"),
                         ("musicWidget", "🎵 Lecteur musique"),
@@ -7007,6 +7050,8 @@ impl TelecommandeApp {
         if st.emergency_visible { v.push(ActiveTool::Urgences); }
         if st.trigger_warning_visible { v.push(ActiveTool::Avertissement); }
         if st.video_active { v.push(ActiveTool::Video); }
+        if st.auto_ann.on { v.push(ActiveTool::AnnoncesAuto); }
+        if st.webcam.on { v.push(ActiveTool::Webcam); }
         if st.custom_box_visible { v.push(ActiveTool::Annonce); }
         if st.spotify_lyrics_visible { v.push(ActiveTool::Paroles); }
         if st.article.visible { v.push(ActiveTool::Presse); }
@@ -7078,6 +7123,8 @@ impl TelecommandeApp {
                 ActiveTool::Avertissement => { self.section_trigger_warning(ui); ui.add_space(6.0); }
                 ActiveTool::Video => { self.section_video(ui); ui.add_space(4.0); self.yt_queue_bar(ui); ui.add_space(6.0); }
                 ActiveTool::Annonce => { self.section_annonce(ui); ui.add_space(6.0); }
+                ActiveTool::AnnoncesAuto => { self.section_annonces_auto(ui); ui.add_space(6.0); }
+                ActiveTool::Webcam => { self.section_webcam(ui); ui.add_space(6.0); }
                 ActiveTool::Paroles => { self.section_spotify_lyrics(ui); ui.add_space(6.0); }
                 ActiveTool::Presse => {
                     let t = self.state.lock().map(|st| st.article.title.clone()).unwrap_or_default();
@@ -7139,11 +7186,15 @@ impl TelecommandeApp {
 
     /// 🔴 Direct : ce qu'on touche pendant le live
     fn render_tab_direct(&mut self, ui: &mut egui::Ui) {
+        self.section_conducteur(ui);
+        ui.add_space(8.0);
         self.render_debate_timer(ui);
         ui.add_space(8.0);
         self.section_branch_active(ui);
         ui.add_space(8.0);
         self.section_annonces_rapides(ui);
+        ui.add_space(8.0);
+        self.section_annonces_auto(ui);
         ui.add_space(8.0);
         self.section_scene_texts(ui);
         ui.add_space(8.0);
@@ -7161,6 +7212,8 @@ impl TelecommandeApp {
             .show(ui, |ui| self.render_tab_youtube(ui));
         ui.add_space(8.0);
         self.section_annonce(ui);
+        ui.add_space(8.0);
+        self.section_webcam(ui);
         ui.add_space(8.0);
         egui::CollapsingHeader::new(RichText::new("📰 Revue de presse").strong())
             .id_salt("contenus_presse")
@@ -7643,6 +7696,15 @@ impl TelecommandeApp {
                         };
 
                         let mut vol_changed = false;
+                        if let Ok(mut st) = self.state.lock() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("🔊 Volume général :").strong());
+                                if ui.add(egui::Slider::new(&mut st.jingle_master, 0..=200).suffix("%")).changed() {
+                                    save_state_json(&st);
+                                }
+                            });
+                            ui.label(RichText::new("⌨️ Ctrl + Maj + 1 à 9 : les 9 premiers jingles, même régie réduite").size(11.0).color(Color32::GRAY));
+                        }
                         egui::ScrollArea::vertical()
                             .id_salt("jingles_scroll_area")
                             .max_height(160.0)
@@ -8141,6 +8203,7 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                 if let (true, Some(layout)) = (known, val.get("layout").filter(|l| l.is_object())) {
                     if let Ok(mut st) = state.lock() {
                         st.stage_layouts.insert(format.to_string(), layout.clone());
+                        live_tools::webcam_layout_seen(&mut st, format, layout);
                         save_state_json(&st);
                         ok = true;
                     }
@@ -8148,6 +8211,17 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
             }
             let resp = if ok { Response::from_string("ok") } else { Response::from_string("invalid").with_status_code(400) };
             let _ = req.respond(resp.with_header(cors).with_header(conn_close));
+            return;
+        }
+
+        if url.starts_with("/webcam_status") && req.method() == &tiny_http::Method::Post {
+            // Une scène donne la liste des caméras et l'état de la webcam
+            let mut body = Vec::new();
+            let _ = req.as_reader().take(16 * 1024).read_to_end(&mut body);
+            if let (Ok(val), Ok(mut st)) = (serde_json::from_slice::<serde_json::Value>(&body), state.lock()) {
+                live_tools::webcam_message(&mut st, &val);
+            }
+            let _ = req.respond(Response::from_string("ok").with_header(cors).with_header(conn_close));
             return;
         }
 
@@ -8199,7 +8273,10 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                 // La file des demandes d'aide reste privée à la régie : retirée le temps de sérialiser
                 let alerts = std::mem::take(&mut st.help_alerts);
                 let journal = std::mem::take(&mut st.journal);
+                // Le conducteur (aide-mémoire compris) reste privé lui aussi
+                let conducteurs = std::mem::take(&mut st.conducteurs);
                 let bytes = serde_json::to_vec(&*st).unwrap_or_default();
+                st.conducteurs = conducteurs;
                 st.help_alerts = alerts;
                 st.journal = journal;
                 bytes
@@ -8589,6 +8666,7 @@ fn main() -> eframe::Result<()> {
 
     let mut initial_state = load_initial_state();
     load_branches(&mut initial_state);
+    live_tools::on_startup(&mut initial_state);
     let state = Arc::new(Mutex::new(initial_state));
     let audio_peak_atomic = Arc::new(std::sync::atomic::AtomicU32::new(0));
 
@@ -8728,17 +8806,18 @@ fn main() -> eframe::Result<()> {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(200));
         if let Ok(mut st) = state_timer.lock() {
+            let now = now_secs();
+            let changed = live_tools::auto_annonce_tick(&mut st, now) | live_tools::conducteur_tick(&mut st, now);
+            if changed {
+                save_state_json(&st);
+            }
             if !st.timer_active || !st.timer_running {
                 continue;
             }
             let now = now_secs();
             if now >= st.timer_end_ts && !st.timer_gong_done {
                 st.timer_gong_done = true;
-                st.jingle_cmd_id += 1;
-                st.jingle_type = "synth".to_string();
-                st.jingle_key = "gong".to_string();
-                st.jingle_file_path = String::new();
-                st.jingle_volume = 80;
+                fire_jingle(&mut st, "gong");
                 save_state_json(&st);
             }
             if now >= st.timer_end_ts + 8.0 {

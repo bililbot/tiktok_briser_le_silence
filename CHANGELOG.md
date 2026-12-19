@@ -11,6 +11,13 @@ Chaque version est marquée par un tag Git (`v2.1.0`…), ce qui permet d'y reve
 
 ---
 
+## [2.20.1] — 2026-12-19
+
+### Corrections
+- **🔊 Jingles et sons muets** : après l'ouverture d'une scène, Edge bloquait le son tant que personne n'avait cliqué dedans. Les scènes s'ouvrent maintenant avec le son autorisé.
+- **🚨 Sirène** et **📢 Airhorn** (boutons rapides) ne jouaient rien : ils ont maintenant chacun leur son.
+- **Commandes du chat** (`!alerte`, `!soutien`…) : elles pouvaient rejouer le dernier jingle lancé au lieu du bon.
+
 ## [2.20.0] — 2026-12-14
 
 ### Nouveautés

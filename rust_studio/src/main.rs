@@ -1055,6 +1055,8 @@ fn spawn_capture_window(edge: &str, url: &str, w: u32, h: u32, x: i32, y: i32) {
         .arg("--disable-background-timer-throttling")
         .arg("--disable-backgrounding-occluded-windows")
         .arg("--disable-renderer-backgrounding")
+        // Sans cette option, Edge garde la page muette (jingles, vidéos) tant que personne n'a cliqué dedans
+        .arg("--autoplay-policy=no-user-gesture-required")
         .arg("--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling")
         .spawn();
 }
@@ -2358,14 +2360,9 @@ impl TelecommandeApp {
 
     fn trigger_jingle_item(&mut self, item_id: &str) {
         if let Ok(mut st) = self.state.lock() {
-            if let Some(item) = st.custom_jingles.iter().find(|j| j.id == item_id).cloned() {
-                st.jingle_cmd_id += 1;
-                st.jingle_type = item.media_type;
-                st.jingle_key = item.id;
-                st.jingle_file_path = item.file_path;
-                st.jingle_volume = item.volume;
-                save_state_json(&st);
-            }
+            // Sirène et Airhorn ne sont pas dans la bibliothèque : fire_jingle les joue en son synthétique
+            fire_jingle(&mut st, item_id);
+            save_state_json(&st);
         }
     }
 
@@ -7974,12 +7971,8 @@ fn handle_http_request(mut req: tiny_http::Request, state: &Arc<Mutex<FullLiveSt
                                     }
                                     // Bouclier actif : le chat ne peut plus déclencher de jingle ni épingler (l'urgence reste active)
                                     "jingle" if !shield => {
-                                        st.jingle_cmd_id += 1;
-                                        st.jingle_type = if trig.action_param.is_empty() {
-                                            "alerte".to_string()
-                                        } else {
-                                            trig.action_param.clone()
-                                        };
+                                        let id = if trig.action_param.is_empty() { "alerte" } else { trig.action_param.as_str() };
+                                        fire_jingle(&mut st, id);
                                     }
                                     "pin" if !shield => {
                                         st.pinned_author = author.clone();
